@@ -5301,9 +5301,10 @@ async function ruOpenDeleteAccountDialog(){
           style="display:block;width:100%;margin-top:6px">
       </label>
 
-      <label style="display:block;margin:14px 0">
-        <input name="confirm" type="checkbox" required>
-        Я понимаю, что удаление необратимо
+      <label style="display:flex;align-items:center;gap:10px;margin:14px 0;cursor:pointer">
+        <input name="confirm" type="checkbox" required
+          style="width:20px;height:20px;min-width:20px;min-height:20px;flex:0 0 20px;margin:0;padding:0;appearance:auto">
+        <span>Я понимаю, что удаление необратимо</span>
       </label>
 
       <p class="muted small" data-status
