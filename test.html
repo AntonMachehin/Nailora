@@ -1226,7 +1226,7 @@ window.NAILORA_RU_API_BASE = 'https://beautymaster-ru.duckdns.org'; // Read-only
       }
       const controller = new AbortController();
       // Authentication may be slower on mobile networks; never retry login POST automatically.
-      const timeoutMs = (path === '/v1/auth/login' || path === '/v1/me' || path.endsWith('/master-edit')) ? 25000 : 9000;
+      const timeoutMs = (path === '/v1/auth/login' || path === '/v1/me' || path.endsWith('/master-edit') || path === '/v1/auth/delete-account') ? 25000 : 9000;
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
         const resp = await fetcher(base + path + (opts.query || ''), {
@@ -1298,6 +1298,12 @@ window.NAILORA_RU_API_BASE = 'https://beautymaster-ru.duckdns.org'; // Read-only
         const r=await request('POST','/v1/auth/login',{body:{email,password}});
         if (!r?.success || typeof r.access_token !== 'string' || !r.access_token) throw new Error('Invalid RU session response');
         persistSession(r.access_token,r.expires_in); return {success:true,expires_in:r.expires_in};
+      },
+      deleteAccount(email,password){
+        return request('POST','/v1/auth/delete-account',{
+          auth:true,
+          body:{email,password,confirm_delete:true}
+        });
       },
       async logout(){try{if(bearer)await request('POST','/v1/auth/logout',{auth:true});}finally{clearSession()}},
       me(opts){return request('GET','/v1/me',{auth:true,query:opts?.include_master?'?include_master=1':''})},
@@ -5252,9 +5258,240 @@ $('downloadNailoraQr').onclick=()=>{
  if(!canvas){$('nailoraShareStatus').textContent=t('QR-код не готов.');return}
  try{const link=document.createElement('a');link.href=canvas.toDataURL('image/png');link.download='My Beauty Master-QR.png';document.body.append(link);link.click();link.remove();$('nailoraShareStatus').textContent=t('QR-код сохранён.')}catch(err){console.error('QR download failed',err);$('nailoraShareStatus').textContent=t('QR-код не готов.')}
 };
+
+async function ruOpenDeleteAccountDialog(){
+  if(!activeRole || !ruIsAccount() ||
+     !ruSdk().isAuthenticated()){
+    alert('Не удалось подтвердить российскую сессию.');
+    return;
+  }
+
+  if($('ruDeleteConfirmDialog'))return;
+
+  const dialog=document.createElement('dialog');
+  dialog.id='ruDeleteConfirmDialog';
+
+  dialog.style.width='min(92vw,460px)';
+  dialog.style.maxWidth='460px';
+  dialog.style.padding='20px';
+  dialog.style.borderRadius='16px';
+
+  dialog.innerHTML=`
+    <form>
+      <h3>Удаление аккаунта</h3>
+
+      <p>Аккаунт будет удалён без возможности
+      восстановления.</p>
+
+      <p>Будущие записи будут отменены.
+      Финансовая история других участников
+      и необходимые исторические записи сохранятся
+      с обезличиванием ваших данных.</p>
+
+      <label style="display:block;margin:14px 0">
+        Email аккаунта
+        <input name="email" type="email"
+          autocomplete="username" required
+          style="display:block;width:100%;margin-top:6px">
+      </label>
+
+      <label style="display:block;margin:14px 0">
+        Пароль
+        <input name="password" type="password"
+          autocomplete="current-password" required
+          style="display:block;width:100%;margin-top:6px">
+      </label>
+
+      <label style="display:block;margin:14px 0">
+        <input name="confirm" type="checkbox" required>
+        Я понимаю, что удаление необратимо
+      </label>
+
+      <p class="muted small" data-status
+         aria-live="polite"></p>
+
+      <div class="row">
+        <button type="button" class="btn"
+          data-cancel>Назад</button>
+
+        <button type="submit" class="btn danger">
+          Удалить аккаунт
+        </button>
+      </div>
+    </form>`;
+
+  document.body.appendChild(dialog);
+
+  const form=dialog.querySelector('form');
+  const emailInput=form.elements.namedItem('email');
+  const passwordInput=form.elements.namedItem('password');
+  const status=dialog.querySelector('[data-status]');
+  const submit=form.querySelector('[type=submit]');
+  const cancel=dialog.querySelector('[data-cancel]');
+
+  let busy=false;
+
+  dialog.addEventListener('close',()=>{
+    passwordInput.value='';
+    dialog.remove();
+  });
+
+  dialog.addEventListener('click',e=>{
+    if(e.target===dialog&&!busy)dialog.close();
+  });
+
+  cancel.onclick=()=>{
+    if(!busy)dialog.close();
+  };
+
+  form.onsubmit=async e=>{
+    e.preventDefault();
+
+    if(busy)return;
+
+    if(!ruIsAccount() || !ruSdk().isAuthenticated()){
+      status.textContent='Сессия недействительна.';
+      return;
+    }
+
+    busy=true;
+    submit.disabled=true;
+    cancel.disabled=true;
+
+    status.textContent='Проверяем данные и удаляем аккаунт...';
+
+    const email=emailInput.value.trim().toLowerCase();
+    const password=passwordInput.value;
+
+    passwordInput.value='';
+
+    try{
+      const result=await ruSdk().deleteAccount(email,password);
+
+      if(result?.success!==true || result?.deleted!==true){
+        throw new Error('Сервер не подтвердил удаление.');
+      }
+
+      // Очищаем исключительно российскую сессию.
+      try{
+        ruSdk().clearSession();
+      }catch(err){
+        console.warn('RU session cleanup failed');
+      }
+
+      // Удаляем только RU-привязку подтверждённого email.
+      const deletedEmailKey=nailoraEmailKey(email);
+
+      try{
+        const cache=JSON.parse(
+          localStorage.getItem(NAILORA_EMAIL_REGION_CACHE)||'{}'
+        );
+
+        if(cache && typeof cache==='object' &&
+           !Array.isArray(cache) &&
+           cache[deletedEmailKey]===NAILORA_REGION_RU){
+          delete cache[deletedEmailKey];
+
+          if(Object.keys(cache).length){
+            localStorage.setItem(
+              NAILORA_EMAIL_REGION_CACHE,
+              JSON.stringify(cache)
+            );
+          }else{
+            localStorage.removeItem(NAILORA_EMAIL_REGION_CACHE);
+          }
+        }
+      }catch(err){
+        console.warn('RU email cache cleanup failed');
+      }
+
+      // Удаляем только временные передачи российского аккаунта.
+      function removeMatchingRuHandoff(key){
+        try{
+          const raw=sessionStorage.getItem(key);
+          if(!raw)return;
+
+          const pending=JSON.parse(raw);
+          const pendingEmail=nailoraEmailKey(
+            pending?.email || pending?.fields?.regEmail || ''
+          );
+
+          if(pending?.region===NAILORA_REGION_RU &&
+             pendingEmail===deletedEmailKey){
+            sessionStorage.removeItem(key);
+          }
+        }catch(err){
+          console.warn('RU handoff cleanup failed');
+        }
+      }
+
+      removeMatchingRuHandoff(NAILORA_UNIFIED_HANDOFF);
+      removeMatchingRuHandoff('nailora_after_region_switch_v899');
+
+      // Удаляем только локальные данные российского аккаунта.
+      const keys=[
+        ROLE_KEY,
+        REQUEST_KEY,
+        SETTINGS_KEY,
+        REMINDER_SENT_KEY,
+        ACTIVE_ROLE_KEY,
+        KEY
+      ];
+
+      for(const key of keys){
+        try{localStorage.removeItem(key)}
+        catch(err){console.warn('Local cleanup failed:',key)}
+      }
+
+      if($('settingsDialog')?.open){
+        $('settingsDialog').close();
+      }
+
+      dialog.close();
+
+      alert('Российский аккаунт успешно удалён.');
+
+      window.location.reload();
+
+    }catch(err){
+
+      if(err?.status===403){
+        status.textContent=
+          'Не удалось подтвердить email и пароль. Проверьте данные.';
+
+      }else if(err?.status===401){
+        status.textContent=
+          'Сессия недействительна. Войдите заново.';
+
+      }else if(err?.status===429){
+        status.textContent=
+          'Слишком много попыток. Повторите позже.';
+
+      }else if(err?.status===409){
+        status.textContent=
+          'Данные обновляются. Повторите проверку позже.';
+
+      }else{
+        status.textContent=
+          'Результат удаления не подтверждён. '+
+          'Не повторяйте запрос автоматически. '+
+          'Сначала проверьте возможность входа в аккаунт.';
+      }
+
+    }finally{
+      busy=false;
+      submit.disabled=false;
+      cancel.disabled=false;
+      passwordInput.value='';
+    }
+  };
+
+  dialog.showModal();
+}
+
 $('settingsDeleteAccount').onclick=async()=>{
  if(!activeRole)return;
-   if(ruIsAccount()){alert('Удаление российского профиля пока не подключено. Ничего не удалено.');return;}
+   if(ruIsAccount()){void ruOpenDeleteAccountDialog();return;}
   const confirmText='Удалить аккаунт My Beauty Master ПОЛНОСТЬЮ? Будут безвозвратно удалены профиль мастера/клиента, все связанные записи, уведомления и расписание в Supabase, а также локальные данные My Beauty Master в этом браузере. Восстановить их будет нельзя.';
  if(!confirm(confirmText))return;
  const button=$('settingsDeleteAccount');button.disabled=true;
