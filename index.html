@@ -1802,7 +1802,7 @@ window.NAILORA_RU_API_BASE = 'https://beautymaster-ru.duckdns.org'; // Read-only
  <div id="loginRoleRow" class="hidden"><label for="loginRole">Тип аккаунта</label><select id="loginRole"><option value="master">Мастер</option><option value="client">Клиент</option></select></div><label for="loginEmail">Email *</label><input id="loginEmail" type="email" required autocomplete="username" maxlength="254"><label for="loginPassword">Пароль *</label><div class="password-field"><input id="loginPassword" type="password" required autocomplete="current-password" maxlength="128"><button class="password-toggle" type="button" data-password-target="loginPassword" aria-label="Показать пароль" aria-pressed="false" title="Показать пароль"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"/><path d="M9.9 5.2A10.8 10.8 0 0 1 12 5c5 0 8.5 4.2 9.5 7-.4 1.1-1.2 2.3-2.4 3.4"/><path d="M6.6 6.6C4.5 8 3.1 10.1 2.5 12c.5 1.4 1.5 2.8 3 4 1.7 1.4 3.9 2.3 6.5 2.3 1.1 0 2.1-.2 3-.5"/></svg></button></div><div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="btn primary fixed" type="submit">Войти</button><button class="btn fixed" id="loginOpenRegister" type="button">Зарегистрироваться</button><button class="btn fixed" id="backLogin" type="button">Назад</button></div><p style="margin:12px 0 0"><button class="link-button" id="forgotPasswordButton" type="button">Забыли пароль?</button></p><p id="loginStatus" class="muted small" aria-live="polite"></p></form></div></section>
 <section id="resetPassword" class="wrap hidden" style="max-width:650px;padding-top:5vh"><div class="panel"><h2 id="resetPasswordTitle">Восстановление пароля</h2><div id="requestPasswordReset"><p class="muted">Укажи email аккаунта. Мы отправим письмо со ссылкой для восстановления пароля.</p><form id="requestPasswordResetForm"><label for="resetEmail">Email *</label><input id="resetEmail" type="email" required maxlength="254" autocomplete="email" placeholder="name@example.com"><div class="row" style="margin-top:14px"><button class="btn primary" type="submit" id="sendPasswordResetButton">Отправить ссылку</button><button class="btn" id="backResetRequest" type="button">Назад</button></div><p id="resetRequestStatus" class="muted small" aria-live="polite"></p></form></div><div id="setNewPassword" class="hidden"><p class="muted">Придумай новый пароль для своего аккаунта.</p><form id="setNewPasswordForm"><label for="newPassword">Новый пароль (не менее 8 символов) *</label><input id="newPassword" type="password" minlength="8" maxlength="128" required autocomplete="new-password"><label for="confirmNewPassword">Повтори новый пароль *</label><input id="confirmNewPassword" type="password" minlength="8" maxlength="128" required autocomplete="new-password"><div class="row" style="margin-top:14px"><button class="btn primary" type="submit">Сохранить новый пароль</button></div><p id="newPasswordStatus" class="muted small" aria-live="polite"></p></form></div></div></section>
 <section id="clientApp" class="wrap hidden" style="max-width:850px"><div class="panel"><div class="row profile-header-row"><div class="profile-identity"><img id="clientAvatar" class="profile-avatar-hero hidden" alt="Аватар профиля клиента"><div id="clientAvatarPlaceholder" class="profile-avatar-placeholder" aria-hidden="true">👤</div><div class="profile-nickname" id="clientNickname"></div><p class="profile-greeting" id="clientGreeting"></p></div><div class="header-actions"><button class="btn fixed" id="clientAccount" type="button">Аккаунт и настройки</button></div></div></div>
- <nav class="tabs client-master-tabs" aria-label="Разделы мастеров" style="margin:14px 0 16px"><button class="active" id="clientSearchTab" type="button">Найти мастера</button><button id="clientFavoritesTab" type="button">Мои мастера</button><button id="clientMyBookingsTab" class="hidden" type="button" aria-expanded="false" aria-controls="clientMyBookingsPanel">Мои записи <span id="clientMyBookingsCount"></span></button></nav>
+ <nav class="tabs client-master-tabs" aria-label="Разделы мастеров" style="margin:14px 0 16px"><button id="clientSearchTab" type="button" aria-expanded="false" aria-controls="clientSearchCollapse">Найти мастера</button><button id="clientFavoritesTab" type="button">Мои мастера</button><button id="clientMyBookingsTab" class="hidden" type="button" aria-expanded="false" aria-controls="clientMyBookingsPanel">Мои записи <span id="clientMyBookingsCount"></span></button></nav>
 
  <div id="clientMyBookingsPanel" class="bm-my-bookings-panel" inert aria-hidden="true">
    <div class="bm-my-bookings-inner">
@@ -1815,8 +1815,11 @@ window.NAILORA_RU_API_BASE = 'https://beautymaster-ru.duckdns.org'; // Read-only
      </div>
    </div>
  </div>
- <div class="panel" id="masterSearchPanel"><h2>Найти мастера</h2><p class="muted">Выбери направление деятельности, страну и город, чтобы найти подходящего мастера.</p><label for="searchActivityDirection">Направление деятельности</label><select id="searchActivityDirection"><option value="">Все направления</option><option value="Маникюр и педикюр">Маникюр и педикюр</option><option value="Парикмахерские услуги">Парикмахерские услуги</option><option value="Брови и ресницы">Брови и ресницы</option><option value="Массаж">Массаж</option><option value="Косметология">Косметология</option><option value="Визаж">Визаж</option><option value="Эпиляция">Эпиляция</option><option value="Другое">Другое</option></select><div class="row" style="margin-top:10px"><div><label for="searchCountry">Страна</label><input id="searchCountry" maxlength="100" placeholder="Страна"/></div><div><label for="searchCity">Город / населённый пункт</label><input id="searchCity" maxlength="120" placeholder="Город или населённый пункт"/></div></div><div class="row" style="margin-top:10px"><button class="btn primary fixed" id="searchMastersButton" type="button">Найти мастеров</button><button class="btn fixed" id="resetMasterSearch" type="button">Мой город</button></div><div id="masterSearchResults" style="margin-top:14px"><p class="muted">Введи страну и город для поиска.</p></div></div>
- <div class="panel hidden" id="clientFavoriteMastersPanel"><h2>Мои мастера</h2><p class="muted">Сохранённые мастера всегда под рукой. Выбери мастера, чтобы открыть его расписание.</p><div id="clientFavoriteMastersList"><p class="muted">Загрузка…</p></div></div>
+ <div id="clientSearchCollapse" class="bm-my-bookings-panel" inert aria-hidden="true">
+    <div class="bm-my-bookings-inner">
+    <div class="panel" id="masterSearchPanel"><h2>Найти мастера</h2><p class="muted">Выбери направление деятельности, страну и город, чтобы найти подходящего мастера.</p><label for="searchActivityDirection">Направление деятельности</label><select id="searchActivityDirection"><option value="">Все направления</option><option value="Маникюр и педикюр">Маникюр и педикюр</option><option value="Парикмахерские услуги">Парикмахерские услуги</option><option value="Брови и ресницы">Брови и ресницы</option><option value="Массаж">Массаж</option><option value="Косметология">Косметология</option><option value="Визаж">Визаж</option><option value="Эпиляция">Эпиляция</option><option value="Другое">Другое</option></select><div class="row" style="margin-top:10px"><div><label for="searchCountry">Страна</label><input id="searchCountry" maxlength="100" placeholder="Страна"/></div><div><label for="searchCity">Город / населённый пункт</label><input id="searchCity" maxlength="120" placeholder="Город или населённый пункт"/></div></div><div class="row" style="margin-top:10px"><button class="btn primary fixed" id="searchMastersButton" type="button">Найти мастеров</button><button class="btn fixed" id="resetMasterSearch" type="button">Мой город</button></div><div id="masterSearchResults" style="margin-top:14px"><p class="muted">Введи страну и город для поиска.</p></div></div>
+ </div></div>
+    <div class="panel hidden" id="clientFavoriteMastersPanel"><h2>Мои мастера</h2><p class="muted">Сохранённые мастера всегда под рукой. Выбери мастера, чтобы открыть его расписание.</p><div id="clientFavoriteMastersList"><p class="muted">Загрузка…</p></div></div>
 <div class="panel hidden"><div class="row"><button class="btn fixed" id="clientPrev" type="button">←</button><h2 id="clientMonthTitle" style="text-align:center;margin:0;flex:2"></h2><button class="btn fixed" id="clientNext" type="button">→</button></div><div class="row" style="margin-top:10px"><label style="flex:0 0 150px">Вид календаря<select id="clientCalendarView"><option value="month">Месяц</option><option value="week">Неделя</option></select></label><div class="muted small" style="align-self:end">В ячейках показаны только начало и конец рабочего дня. Занятые дни отмечены цветом, личные данные клиентов скрыты.</div></div><div class="grid" id="clientCalendarGrid" style="margin-top:10px"></div></div>
  <div class="panel hidden"><h2>Расписание выбранного дня</h2><p class="muted small">Показаны только начала записи, для которых хватает времени на услугу. Перерывы и занятое время других клиентов скрыты.</p><div id="clientDaySchedule" class="schedule-list"></div></div>
 </section>
@@ -5606,7 +5609,7 @@ async function openRole(role){
   checkMasterReminders();
  }else{
   showOnly('clientApp');
-  showClientMasterView('search');
+  showClientMasterView('none');
   $('searchCountry').value=profiles.client?.country||'';
   $('searchCity').value=profiles.client?.city||profiles.client?.area||'';
   renderMasterSearch();renderClientCalendar();
@@ -7360,14 +7363,40 @@ function renderExistingFavoriteMasters(){
  translatePage();
 }
 function showClientMasterView(view='search'){
+ const search=view==='search';
  const favorites=view==='favorites';
- $('masterSearchPanel')?.classList.toggle('hidden',favorites);
- $('clientFavoriteMastersPanel')?.classList.toggle('hidden',!favorites);
- $('clientSearchTab')?.classList.toggle('active',!favorites);
- $('clientFavoritesTab')?.classList.toggle('active',favorites);
- if(favorites)loadFavoriteMasters().catch(err=>{console.warn(err);renderFavoriteMastersError()});
+ const panel=$('clientSearchCollapse');
+ const button=$('clientSearchTab');
+
+ panel.classList.toggle('is-expanded',search);
+ panel.inert=!search;
+ panel.setAttribute('aria-hidden',String(!search));
+
+ button.classList.toggle('active',search);
+ button.setAttribute('aria-expanded',String(search));
+
+ $('clientFavoriteMastersPanel').classList.toggle('hidden',!favorites);
+ $('clientFavoritesTab').classList.toggle('active',favorites);
+
+ if(favorites)
+   loadFavoriteMasters().catch(err=>{
+     console.warn(err);
+     renderFavoriteMastersError();
+   });
+
+ if(!search&&!favorites){
+   setClientSchedulePanelsVisible(false);
+ }else if(selectedClientMasterKey||ruSelectedMasterId){
+   renderClientCalendar();
+ }
 }
-$('clientSearchTab').onclick=()=>showClientMasterView('search');
+
+$('clientSearchTab').onclick=()=>{
+ const opened=$('clientSearchTab')
+   .getAttribute('aria-expanded')==='true';
+
+ showClientMasterView(opened?'none':'search');
+};
 $('clientFavoritesTab').onclick=()=>showClientMasterView('favorites');
 async function chooseMasterForBooking(cloudId=''){
  ruEditBookingId='';
@@ -7420,6 +7449,10 @@ $('resetMasterSearch').onclick=()=>{$('searchCountry').value=profiles.client?.co
 function selectClientScheduleDay(ds){if(!ds)return;clientSelectedDate=ds;clientCursor=new Date(ds+'T12:00:00');clientCursor.setDate(1);renderClientCalendar();const target=$('clientDaySchedule');if(target)target.scrollIntoView({behavior:'smooth',block:'start'})}
 function clientDayLabel(ds){const d=new Date(ds+'T12:00:00');return new Intl.DateTimeFormat(LOCALES[currentLanguage]||currentLanguage,{weekday:'short',day:'numeric',month:'short'}).format(d)}
 function setClientSchedulePanelsVisible(visible){
+ visible=!!visible&&(
+   $('clientSearchTab').getAttribute('aria-expanded')==='true'||
+   $('clientFavoritesTab').classList.contains('active')
+ );
  document.querySelectorAll(
    '.bm-profile-card [data-profile-action="choose"]'
  ).forEach(button=>{
