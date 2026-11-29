@@ -1638,14 +1638,37 @@ window.NAILORA_RU_API_BASE = 'https://beautymaster-ru.duckdns.org'; // Read-only
 <style>
 .client-master-tabs {
  display:flex;
- gap:6px;
+ flex-wrap:nowrap;
+ align-items:stretch;
+ width:100%;
+ gap:4px;
 }
 .client-master-tabs > button {
  flex:1 1 0;
  min-width:0;
- padding:10px 4px;
- font-size:clamp(11px,3vw,14px);
- white-space:normal;
+ height:44px;
+ min-height:44px;
+ padding:0 3px;
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ gap:4px;
+ font-size:clamp(10px,3vw,14px);
+ white-space:nowrap;
+}
+.client-master-tabs > button.hidden {
+ display:none!important;
+}
+#clientMyBookingsCount {
+ flex-shrink:0;
+ line-height:1;
+}
+@media(max-width:360px) {
+ .client-master-tabs > button {
+   font-size:10px;
+   gap:2px;
+   padding:0 2px;
+ }
 }
 #clientMyBookingsTab[aria-expanded="true"] {
  background:#8053a5;
