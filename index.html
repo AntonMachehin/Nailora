@@ -1635,6 +1635,93 @@ window.NAILORA_RU_API_BASE = 'https://beautymaster-ru.duckdns.org'; // Read-only
   margin-top: 4px;
 }
 </style>
+<style>
+.client-master-tabs {
+ display:flex;
+ gap:6px;
+}
+.client-master-tabs > button {
+ flex:1 1 0;
+ min-width:0;
+ padding:10px 4px;
+ font-size:clamp(11px,3vw,14px);
+ white-space:normal;
+}
+#clientMyBookingsTab[aria-expanded="true"] {
+ background:#8053a5;
+ color:#fff;
+}
+#clientMyBookingsCount:not(:empty) {
+ display:inline-block;
+ background:rgba(128,83,165,.16);
+ padding:2px 6px;
+ border-radius:12px;
+ font-size:11px;
+}
+.bm-my-bookings-panel {
+ display:grid;
+ grid-template-rows:0fr;
+ opacity:0;
+ transition:grid-template-rows .38s ease,opacity .25s ease;
+}
+.bm-my-bookings-panel.is-expanded {
+ grid-template-rows:1fr;
+ opacity:1;
+}
+.bm-my-bookings-inner {
+ min-height:0;
+ overflow:hidden;
+}
+.bm-own-booking {
+ border-radius:14px;
+ padding:12px;
+ margin-bottom:10px;
+ overflow-wrap:anywhere;
+}
+.bm-own-booking.booked {
+ background:rgba(86,180,119,.12);
+ border:1px solid #8BC89E;
+}
+.bm-own-booking.pending_approval {
+ background:rgba(224,151,43,.14);
+ border:1px solid #D99A39;
+}
+.bm-own-booking.past {
+ background:rgba(128,128,128,.07);
+ border:1px solid rgba(128,128,128,.2);
+}
+.bm-own-booking-head {
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ gap:8px;
+ flex-wrap:wrap;
+}
+.bm-own-booking-status {
+ font-size:12px;
+ font-weight:600;
+}
+.bm-own-booking.booked .bm-own-booking-status {
+ color:#31834E;
+}
+.bm-own-booking.pending_approval .bm-own-booking-status {
+ color:#BD842A;
+}
+.bm-own-booking details,
+#clientMyBookingsHistory {
+ margin-top:10px;
+}
+.bm-own-booking summary,
+#clientMyBookingsHistory summary {
+ cursor:pointer;
+ font-size:13px;
+}
+@media(prefers-reduced-motion:reduce) {
+ .bm-my-bookings-panel {
+   transition:none;
+ }
+}
+</style>
 </head>
 <body class="auth-pending">
 <script>window.__nailoraClearLoadGuard&&window.__nailoraClearLoadGuard();</script>
@@ -1692,7 +1779,19 @@ window.NAILORA_RU_API_BASE = 'https://beautymaster-ru.duckdns.org'; // Read-only
  <div id="loginRoleRow" class="hidden"><label for="loginRole">Тип аккаунта</label><select id="loginRole"><option value="master">Мастер</option><option value="client">Клиент</option></select></div><label for="loginEmail">Email *</label><input id="loginEmail" type="email" required autocomplete="username" maxlength="254"><label for="loginPassword">Пароль *</label><div class="password-field"><input id="loginPassword" type="password" required autocomplete="current-password" maxlength="128"><button class="password-toggle" type="button" data-password-target="loginPassword" aria-label="Показать пароль" aria-pressed="false" title="Показать пароль"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"/><path d="M9.9 5.2A10.8 10.8 0 0 1 12 5c5 0 8.5 4.2 9.5 7-.4 1.1-1.2 2.3-2.4 3.4"/><path d="M6.6 6.6C4.5 8 3.1 10.1 2.5 12c.5 1.4 1.5 2.8 3 4 1.7 1.4 3.9 2.3 6.5 2.3 1.1 0 2.1-.2 3-.5"/></svg></button></div><div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="btn primary fixed" type="submit">Войти</button><button class="btn fixed" id="loginOpenRegister" type="button">Зарегистрироваться</button><button class="btn fixed" id="backLogin" type="button">Назад</button></div><p style="margin:12px 0 0"><button class="link-button" id="forgotPasswordButton" type="button">Забыли пароль?</button></p><p id="loginStatus" class="muted small" aria-live="polite"></p></form></div></section>
 <section id="resetPassword" class="wrap hidden" style="max-width:650px;padding-top:5vh"><div class="panel"><h2 id="resetPasswordTitle">Восстановление пароля</h2><div id="requestPasswordReset"><p class="muted">Укажи email аккаунта. Мы отправим письмо со ссылкой для восстановления пароля.</p><form id="requestPasswordResetForm"><label for="resetEmail">Email *</label><input id="resetEmail" type="email" required maxlength="254" autocomplete="email" placeholder="name@example.com"><div class="row" style="margin-top:14px"><button class="btn primary" type="submit" id="sendPasswordResetButton">Отправить ссылку</button><button class="btn" id="backResetRequest" type="button">Назад</button></div><p id="resetRequestStatus" class="muted small" aria-live="polite"></p></form></div><div id="setNewPassword" class="hidden"><p class="muted">Придумай новый пароль для своего аккаунта.</p><form id="setNewPasswordForm"><label for="newPassword">Новый пароль (не менее 8 символов) *</label><input id="newPassword" type="password" minlength="8" maxlength="128" required autocomplete="new-password"><label for="confirmNewPassword">Повтори новый пароль *</label><input id="confirmNewPassword" type="password" minlength="8" maxlength="128" required autocomplete="new-password"><div class="row" style="margin-top:14px"><button class="btn primary" type="submit">Сохранить новый пароль</button></div><p id="newPasswordStatus" class="muted small" aria-live="polite"></p></form></div></div></section>
 <section id="clientApp" class="wrap hidden" style="max-width:850px"><div class="panel"><div class="row profile-header-row"><div class="profile-identity"><img id="clientAvatar" class="profile-avatar-hero hidden" alt="Аватар профиля клиента"><div id="clientAvatarPlaceholder" class="profile-avatar-placeholder" aria-hidden="true">👤</div><div class="profile-nickname" id="clientNickname"></div><p class="profile-greeting" id="clientGreeting"></p></div><div class="header-actions"><button class="btn fixed" id="clientAccount" type="button">Аккаунт и настройки</button></div></div></div>
- <nav class="tabs client-master-tabs" aria-label="Разделы мастеров" style="margin:14px 0 16px"><button class="active" id="clientSearchTab" type="button">Найти мастера</button><button id="clientFavoritesTab" type="button">Мои мастера</button></nav>
+ <nav class="tabs client-master-tabs" aria-label="Разделы мастеров" style="margin:14px 0 16px"><button class="active" id="clientSearchTab" type="button">Найти мастера</button><button id="clientFavoritesTab" type="button">Мои мастера</button><button id="clientMyBookingsTab" class="hidden" type="button" aria-expanded="false" aria-controls="clientMyBookingsPanel">Мои записи <span id="clientMyBookingsCount"></span></button></nav>
+
+ <div id="clientMyBookingsPanel" class="bm-my-bookings-panel" inert aria-hidden="true">
+   <div class="bm-my-bookings-inner">
+     <div class="panel">
+       <div id="clientMyBookingsList"></div>
+       <details id="clientMyBookingsHistory">
+         <summary>История посещений</summary>
+         <div id="clientMyBookingsHistoryList"></div>
+       </details>
+     </div>
+   </div>
+ </div>
  <div class="panel" id="masterSearchPanel"><h2>Найти мастера</h2><p class="muted">Выбери направление деятельности, страну и город, чтобы найти подходящего мастера.</p><label for="searchActivityDirection">Направление деятельности</label><select id="searchActivityDirection"><option value="">Все направления</option><option value="Маникюр и педикюр">Маникюр и педикюр</option><option value="Парикмахерские услуги">Парикмахерские услуги</option><option value="Брови и ресницы">Брови и ресницы</option><option value="Массаж">Массаж</option><option value="Косметология">Косметология</option><option value="Визаж">Визаж</option><option value="Эпиляция">Эпиляция</option><option value="Другое">Другое</option></select><div class="row" style="margin-top:10px"><div><label for="searchCountry">Страна</label><input id="searchCountry" maxlength="100" placeholder="Страна"/></div><div><label for="searchCity">Город / населённый пункт</label><input id="searchCity" maxlength="120" placeholder="Город или населённый пункт"/></div></div><div class="row" style="margin-top:10px"><button class="btn primary fixed" id="searchMastersButton" type="button">Найти мастеров</button><button class="btn fixed" id="resetMasterSearch" type="button">Мой город</button></div><div id="masterSearchResults" style="margin-top:14px"><p class="muted">Введи страну и город для поиска.</p></div></div>
  <div class="panel hidden" id="clientFavoriteMastersPanel"><h2>Мои мастера</h2><p class="muted">Сохранённые мастера всегда под рукой. Выбери мастера, чтобы открыть его расписание.</p><div id="clientFavoriteMastersList"><p class="muted">Загрузка…</p></div></div>
 <div class="panel hidden"><div class="row"><button class="btn fixed" id="clientPrev" type="button">←</button><h2 id="clientMonthTitle" style="text-align:center;margin:0;flex:2"></h2><button class="btn fixed" id="clientNext" type="button">→</button></div><div class="row" style="margin-top:10px"><label style="flex:0 0 150px">Вид календаря<select id="clientCalendarView"><option value="month">Месяц</option><option value="week">Неделя</option></select></label><div class="muted small" style="align-self:end">В ячейках показаны только начало и конец рабочего дня. Занятые дни отмечены цветом, личные данные клиентов скрыты.</div></div><div class="grid" id="clientCalendarGrid" style="margin-top:10px"></div></div>
@@ -4446,6 +4545,186 @@ function ruPaintCalendarDays(){
   if(typeof originalAttributes!=='undefined'){const oldAttrs=originalAttributes.get(btn)||{};oldAttrs.title=btn.title;originalAttributes.set(btn,oldAttrs);}
  });
 }
+let bmMyBookingsState='loading';
+let bmMyBookingsOwner='';
+
+function bmToggleMyBookings(open){
+ const panel=$('clientMyBookingsPanel');
+ const button=$('clientMyBookingsTab');
+
+ panel.classList.toggle('is-expanded',open);
+ panel.inert=!open;
+ panel.setAttribute('aria-hidden',String(!open));
+ button.setAttribute('aria-expanded',String(open));
+}
+
+function bmResetMyBookings(){
+ const enabled=ruIsAccount()&&activeRole==='client';
+ bmMyBookingsOwner=enabled
+   ?String(profiles.client?.profileId||''):'';
+ bmMyBookingsState='loading';
+
+ $('clientMyBookingsTab').classList.toggle('hidden',!enabled);
+ $('clientMyBookingsCount').textContent='';
+ $('clientMyBookingsList').textContent='';
+ $('clientMyBookingsHistoryList').textContent='';
+ $('clientMyBookingsHistory').open=false;
+
+ bmToggleMyBookings(false);
+}
+
+function bmBookingDate(value,zone,withDate){
+ const dt=new Date(value);
+ if(!Number.isFinite(dt.getTime()))return '—';
+
+ const options=withDate
+   ?{day:'numeric',month:'long',year:'numeric',
+     hour:'2-digit',minute:'2-digit'}
+   :{hour:'2-digit',minute:'2-digit'};
+
+ try{
+   return new Intl.DateTimeFormat('ru-RU',{
+     ...options,timeZone:zone||'Europe/Moscow'
+   }).format(dt);
+ }catch(_){
+   return new Intl.DateTimeFormat('ru-RU',{
+     ...options,timeZone:'UTC'
+   }).format(dt)+' UTC';
+ }
+}
+
+function bmBookingPrice(a){
+ const amount=Number(a.price);
+ if(!Number.isFinite(amount))return '—';
+ try{
+   return new Intl.NumberFormat('ru-RU',{
+     style:'currency',
+     currency:a.master_currency||'RUB'
+   }).format(amount);
+ }catch(_){
+   return String(amount);
+ }
+}
+
+function bmRenderMyBookings(){
+ if(!ruIsAccount()||activeRole!=='client'||
+    !ruSdk().isAuthenticated()||
+    bmMyBookingsOwner!==String(profiles.client?.profileId||''))return;
+
+ const list=$('clientMyBookingsList');
+ const history=$('clientMyBookingsHistoryList');
+ const count=$('clientMyBookingsCount');
+
+ if(bmMyBookingsState!=='ready'){
+   count.textContent='';
+   history.textContent='';
+   list.innerHTML=bmMyBookingsState==='error'
+     ?'<p class="muted">Не удалось загрузить записи.</p>'
+     :'<p class="muted">Загрузка записей…</p>';
+   return;
+ }
+
+ const now=Date.now();
+
+ const isActive=a=>
+   ['booked','pending_approval'].includes(a.status)&&
+   Date.parse(a.end_time)>now;
+
+ const active=ruOwnBookings.filter(isActive)
+   .sort((a,b)=>Date.parse(a.start_time)-Date.parse(b.start_time));
+
+ const past=ruOwnBookings.filter(a=>!isActive(a))
+   .sort((a,b)=>Date.parse(b.start_time)-Date.parse(a.start_time));
+
+ count.textContent=String(active.length);
+
+ const opened=new Set(
+   Array.from(document.querySelectorAll(
+     '#clientMyBookingsPanel details[data-booking-details][open]'
+   )).map(el=>el.dataset.bookingDetails)
+ );
+
+ function card(a){
+   const pending=a.status==='pending_approval';
+
+   const status={
+     booked:'Подтверждено',
+     pending_approval:'На рассмотрении',
+     completed:'Приём состоялся',
+     cancelled:'Отменено',
+     canceled:'Отменено'
+   }[a.status]||'Статус неизвестен';
+
+   const style=isActive(a)?a.status:'past';
+   const id=String(a.id||'');
+   const zone=a.master_timezone||'Europe/Moscow';
+   const address=[a.master_city,a.master_address]
+     .filter(Boolean).join(', ');
+
+   return `<article class="bm-own-booking ${style}">
+     <div class="bm-own-booking-head">
+       <strong>${escapeHtml(a.master_name||'Мастер')}</strong>
+       <span class="bm-own-booking-status">${escapeHtml(status)}</span>
+     </div>
+
+     <div style="margin-top:6px">${escapeHtml(a.service_name||'Услуга')}</div>
+
+     <div class="small" style="margin-top:6px">
+       ${escapeHtml(bmBookingDate(a.start_time,zone,true))}
+       – ${escapeHtml(bmBookingDate(a.end_time,zone,false))}
+     </div>
+
+     ${pending?ruApprovalCountdownHtml(a.approval_expires_at):''}
+
+     ${isActive(a)&&a.master_id&&Date.parse(a.start_time)>now
+       ?`<div class="row" style="margin-top:10px">
+         ${!pending&&a.paid!==true
+           ?`<button class="btn fixed" type="button"
+             data-bm-booking-action="edit"
+             data-bm-booking-id="${escapeHtml(id)}">Изменить</button>`:''}
+         <button class="btn danger fixed" type="button"
+           data-bm-booking-action="cancel"
+           data-bm-booking-id="${escapeHtml(id)}">${pending
+             ?'Отозвать заявку':'Отменить запись'}</button>
+       </div>`:''}
+
+     <details data-booking-details="${escapeHtml(id)}"
+       ${opened.has(id)?'open':''}>
+       <summary>Подробнее о записи</summary>
+       <div style="margin-top:8px">
+         Стоимость: ${escapeHtml(bmBookingPrice(a))}
+       </div>
+       ${address?`<div class="small">
+         ${escapeHtml(address)}
+       </div>`:''}
+       <div class="muted small">
+         Время указано по часовому поясу мастера
+       </div>
+       ${a.notes?`<div class="small">
+         Комментарий: ${escapeHtml(a.notes)}
+       </div>`:''}
+     </details>
+   </article>`;
+ }
+
+ list.innerHTML=active.length
+   ?active.map(card).join('')
+   :'<p class="muted">У вас пока нет предстоящих записей.</p>';
+
+ history.innerHTML=past.length
+   ?past.map(card).join('')
+   :'<p class="muted small">История пока пуста.</p>';
+}
+
+$('clientMyBookingsTab').addEventListener('click',()=>{
+ if(!ruIsAccount()||activeRole!=='client')return;
+ const open=$('clientMyBookingsTab')
+   .getAttribute('aria-expanded')!=='true';
+
+ bmToggleMyBookings(open);
+ if(open)void ruLoadMyBookings();
+});
+
 async function ruLoadMyBookings(){
   // The server authorizes this list using the session's linked client profile.
   const seq=++ruBookingsLoadSequence;
@@ -4457,10 +4736,14 @@ async function ruLoadMyBookings(){
     if(seq!==ruBookingsLoadSequence)return;
     if(result?.success!==true||result.role!=='client'||!Array.isArray(result.items))throw new Error('Неверный ответ сервера');
     ruOwnBookings=result.items;
+    bmMyBookingsState='ready';
+    bmRenderMyBookings();
     if(ruSelectedMasterId){ruPaintCalendarDays();void ruRenderDay();}
   }catch(err){
     if(seq!==ruBookingsLoadSequence)return;
     ruOwnBookings=[];
+    bmMyBookingsState='error';
+    bmRenderMyBookings();
     // Fail closed: never show locally invented successful bookings.
     console.warn('Не удалось получить российские записи:',err?.message||'ошибка');
     if(ruSelectedMasterId)showAppToast('Не удалось загрузить свои записи с сервера.');
@@ -5305,6 +5588,7 @@ async function openRole(role){
   $('searchCity').value=profiles.client?.city||profiles.client?.area||'';
   renderMasterSearch();renderClientCalendar();
   ++ruBookingsLoadSequence;ruOwnBookings=[];ruMasterTimeZone='';ruDaySummary.clear();
+  bmResetMyBookings();
   getClientProfileId(true);
   loadFavoriteMasters().catch(err=>{console.warn('Favorite artists load failed:',err);renderFavoriteMastersError();});
  }
@@ -5317,6 +5601,8 @@ async function openRole(role){
 }
 async function logout(){
  if(ruIsAccount()){
+ bmResetMyBookings();
+ $('clientMyBookingsTab').classList.add('hidden');
  bmServerFavorites=null;
  bmFavoritesPending=null;
 ++ruBookingsLoadSequence;++ruDaySequence;ruOwnBookings=[];ruDaySummary.clear();ruMasterTimeZone='';ruSelectedMasterId='';ruServices=[];ruMasterCurrency='RUB';ruSelectedServiceId='';ruAvailableStarts=[];ruAvailableContext='';ruBookingRequest=null;ruEditBookingId='';ruBookingEditingNoteId='';selectedClientMasterKey='';if($('settingsDialog').open)$('settingsDialog').close();try{await ruSdk().logout()}catch(_){}activeRole=null;localStorage.removeItem(ACTIVE_ROLE_KEY);showOnly('welcome');setCloudStatus('Выход выполнен');return;}
@@ -7237,42 +7523,89 @@ async function ruRenderDay(){
     box.querySelectorAll('button[data-ru-cancel-booking-id]').forEach(button=>button.addEventListener('click',()=>void ruCancelOwnBooking(button.dataset.ruCancelBookingId)));
   }catch(err){if(seq!==ruDaySequence)return;box.innerHTML=`<div class="schedule-empty">Не удалось загрузить свободное время: ${escapeHtml(err?.message||'ошибка сервера')}</div>`;}
 }
-function ruAuthorizedBooking(id){
+function bmBookingOwnerCurrent(ownerId){
+ return !!ownerId&&ruIsAccount()&&activeRole==='client'&&
+   ruSdk().isAuthenticated()&&
+   bmMyBookingsOwner===ownerId&&
+   String(profiles.client?.profileId||'')===ownerId;
+}
+
+function ruAuthorizedBooking(id,allMasters=false){
   const booking=ruOwnBookings.find(x=>String(x.id)===String(id));
   return ruIsAccount()&&activeRole==='client'&&ruSdk().isAuthenticated()&&booking
-    &&String(booking.master_id)===String(ruSelectedMasterId)
-    &&!['cancelled','canceled','completed'].includes(String(booking.status||'').toLowerCase())?booking:null;
+    &&(allMasters
+      ?bmBookingOwnerCurrent(String(profiles.client?.profileId||''))
+      :String(booking.master_id)===String(ruSelectedMasterId))
+    &&['booked','pending_approval'].includes(booking.status)?booking:null;
 }
+let bmBookingEditContext=null;
+let bmBookingEditorLoading=false;
+
 function ruCloseBookingComment(){
   if(ruNoteSaving)return;
   const dlg=$('ruBookingCommentDialog');
   if(dlg.open&&typeof dlg.close==='function')dlg.close();else dlg.removeAttribute('open');
   ruBookingEditingNoteId='';
+  bmBookingEditContext=null;
 }
-function ruEditBookingComment(id){
-  const booking=ruAuthorizedBooking(id);
+
+async function ruEditBookingComment(id,allMasters=false){
+  if(bmBookingEditorLoading||ruNoteSaving)return;
+  const booking=ruAuthorizedBooking(id,allMasters);
   if(!booking){showAppToast('Не удалось подтвердить вашу запись. Обнови календарь.');return;}
   if(booking.status!=='booked'||!(new Date(booking.start_time).getTime()>Date.now())||booking.paid===true){
     showAppToast('Изменять можно только будущую неоплаченную запись.');return;
   }
+  const ownerId=String(profiles.client?.profileId||'');
+  let editServices=ruServices.slice();
+  let currency=ruMasterCurrency;
+
+  if(allMasters){
+    bmBookingEditorLoading=true;
+    try{
+      const result=await ruSdk().services(booking.master_id);
+      if(!bmBookingOwnerCurrent(ownerId))return;
+      const fresh=ruAuthorizedBooking(id,true);
+      if(!fresh||fresh.status!=='booked'||
+         fresh.paid===true||
+         Date.parse(fresh.start_time)<=Date.now())return;
+      editServices=ruNormalizeServices(result);
+      currency=result?.currency||fresh.master_currency||'RUB';
+    }catch(error){
+      if(bmBookingOwnerCurrent(ownerId))
+        showAppToast('Не удалось загрузить услуги мастера.');
+      return;
+    }finally{
+      bmBookingEditorLoading=false;
+    }
+  }
+
+  bmBookingEditContext={
+    ownerId,allMasters,services:editServices,currency
+  };
+
+  const editPrice=amount=>bmBookingPrice({
+    price:amount,master_currency:currency
+  });
+
   ruEditBookingId='';ruBookingEditingNoteId=String(id);
   const select=$('ruBookingEditService');
   select.replaceChildren();
   const unchanged=document.createElement('option');
   unchanged.value='';unchanged.textContent='Не менять услугу (сейчас: '+String(booking.service_name||'услуга не указана')+')';
   select.append(unchanged);
-  ruServices.forEach(service=>{
+  editServices.forEach(service=>{
     const option=document.createElement('option');
     option.value=service.id;
-    option.textContent=service.name+' · '+service.durationMinutes+' мин. · '+startingPrice(service.price);
+    option.textContent=service.name+' · '+service.durationMinutes+' мин. · '+editPrice(service.price);
     select.append(option);
   });
   select.value='';
   const hint=$('ruBookingEditServiceHint');
   function updateHint(){
-    const service=ruServices.find(x=>x.id===select.value);
+    const service=editServices.find(x=>x.id===select.value);
     hint.textContent=service
-      ?'Новая услуга: '+service.durationMinutes+' мин., цена '+startingPrice(service.price)+'. Дата и время останутся прежними. Сервер проверит доступность.'
+      ?'Новая услуга: '+service.durationMinutes+' мин., цена '+editPrice(service.price)+'. Дата и время останутся прежними. Сервер проверит доступность.'
       :'Дата, время и текущая услуга сохранятся без изменений.';
   }
   select.onchange=updateHint;
@@ -7286,13 +7619,16 @@ $('ruBookingCommentClose').onclick=ruCloseBookingComment;
 $('ruBookingCommentCancel').onclick=ruCloseBookingComment;
 $('ruBookingCommentForm').onsubmit=async e=>{
   e.preventDefault();if(ruNoteSaving)return;
-  const id=ruBookingEditingNoteId,booking=ruAuthorizedBooking(id);
+  const ctx=bmBookingEditContext;
+  const id=ruBookingEditingNoteId;
+  if(!ctx||!bmBookingOwnerCurrent(ctx.ownerId))return;
+  const booking=ruAuthorizedBooking(id,ctx.allMasters);
   if(!booking){$('ruBookingCommentStatus').textContent='Запись больше не доступна для изменения.';return;}
   if(booking.status!=='booked'||!(new Date(booking.start_time).getTime()>Date.now())||booking.paid===true){
     $('ruBookingCommentStatus').textContent='Изменять можно только будущую неоплаченную запись.';return;
   }
   const serviceId=$('ruBookingEditService').value;
-  const service=serviceId?ruServices.find(x=>x.id===serviceId):null;
+  const service=serviceId?ctx.services.find(x=>x.id===serviceId):null;
   if(serviceId&&!service){$('ruBookingCommentStatus').textContent='Услуга больше не доступна. Обнови страницу.';return;}
   const notes=$('ruBookingCommentInput').value.trim();
   if(notes.length>500){$('ruBookingCommentStatus').textContent='Не более 500 символов.';return;}
@@ -7328,7 +7664,11 @@ $('ruBookingCommentForm').onsubmit=async e=>{
       String(updated.service_name||'')!==service.name||
       Number(updated.duration_minutes)!==service.durationMinutes
     ))throw new Error('Услуга не совпала после обновления');
+    if(!bmBookingOwnerCurrent(ctx.ownerId))return;
+    ++ruBookingsLoadSequence;
     ruOwnBookings=after.items;
+    bmMyBookingsState='ready';
+    bmRenderMyBookings();
     ruNoteSaving=false;ruCloseBookingComment();
     await ruRenderDay();ruPaintCalendarDays();
     showAppToast('Изменения записи сохранены на AdminVPS.');
@@ -7338,13 +7678,17 @@ $('ruBookingCommentForm').onsubmit=async e=>{
       :'Сохранение не подтверждено: ')+(err?.message||'ошибка соединения')+'. Проверь запись после обновления страницы перед повтором.';
   }finally{ruNoteSaving=false;$('ruBookingCommentSave').disabled=false;}
 };
-async function ruCancelOwnBooking(id){
-  const booking=ruAuthorizedBooking(id);
+async function ruCancelOwnBooking(id,allMasters=false){
+  const booking=ruAuthorizedBooking(id,allMasters);
+  const ownerId=String(profiles.client?.profileId||'');
   if(!booking){showAppToast('Запись не найдена или недоступна для отмены.');return;}
   if(ruCancelPendingIds.has(String(id)))return;
-  const time=ruMasterLocalTime(booking.start_time);
+  const when=bmBookingDate(
+    booking.start_time,booking.master_timezone,true
+  );
   if(!confirm((booking.status==='pending_approval'
-    ?'Отозвать заявку':'Удалить запись')+(time?' на '+time.date+' в '+time.time:'')+'? На сервере она будет отменена, а время освободится.'))return;
+    ?'Отозвать заявку':'Отменить запись')+
+    ' — '+when+'? Время будет освобождено.'))return;
   ruCancelPendingIds.add(String(id));let accepted=false;
   try{
     const response=await ruSdk().cancel(id);
@@ -7354,7 +7698,11 @@ async function ruCancelOwnBooking(id){
     if(fresh?.success!==true||fresh.role!=='client'||!Array.isArray(fresh.items))throw new Error('Не удалось прочитать список записей после отмены');
     const still=fresh.items.find(x=>String(x.id)===String(id));
     if(still&&!['cancelled','canceled'].includes(String(still.status||'').toLowerCase()))throw new Error('Запись по-прежнему активна после обновления');
+    if(!bmBookingOwnerCurrent(ownerId))return;
+    ++ruBookingsLoadSequence;
     ruOwnBookings=fresh.items;
+    bmMyBookingsState='ready';
+    bmRenderMyBookings();
     ruEditBookingId='';
     await ruRenderDay();ruPaintCalendarDays();
     showAppToast('Запись отменена на сервере и убрана из календаря.');
@@ -7362,6 +7710,25 @@ async function ruCancelOwnBooking(id){
     showAppToast((accepted?'Сервер принял отмену, но не удалось проверить результат: ':'Запись не отменена: ')+(err?.message||'ошибка сервера'));
   }finally{ruCancelPendingIds.delete(String(id));}
 }
+$('clientMyBookingsPanel').addEventListener('click',event=>{
+ const button=event.target.closest(
+   'button[data-bm-booking-action]'
+ );
+ if(!button)return;
+
+ const id=button.dataset.bmBookingId;
+ const booking=ruAuthorizedBooking(id,true);
+
+ if(!booking||Date.parse(booking.start_time)<=Date.now())return;
+
+ if(button.dataset.bmBookingAction==='edit'){
+   if(booking.status==='booked'&&booking.paid!==true)
+     void ruEditBookingComment(id,true);
+ }else if(button.dataset.bmBookingAction==='cancel'){
+   void ruCancelOwnBooking(id,true);
+ }
+});
+
 function ruOpenBooking(date,start,end,appointmentId,preferredServiceId){
   if(appointmentId){showAppToast('Для переноса выбери кнопку «Изменить» у своей записи.');return;}
   const edit=ruEditBookingId?ruOwnBookings.find(x=>String(x.id)===String(ruEditBookingId)&&String(x.master_id)===String(ruSelectedMasterId)):null;
@@ -7711,8 +8078,11 @@ async function ruRefreshApprovalStates(){
      if(fresh?.success!==true||fresh.role!=='client'||
         !Array.isArray(fresh.items))return;
 
-     if(JSON.stringify(before)!==JSON.stringify(fresh.items)){
+     if(bmMyBookingsState!=='ready'||
+        JSON.stringify(before)!==JSON.stringify(fresh.items)){
        ruOwnBookings=fresh.items;
+       bmMyBookingsState='ready';
+       bmRenderMyBookings();
        if(ruSelectedMasterId){
          ruPaintCalendarDays();
          void ruRenderDay();
