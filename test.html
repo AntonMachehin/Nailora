@@ -4362,7 +4362,28 @@ async function ruLoadMyBookings(){
 async function ruLogin(email,password,role,status){
   if(role!=='master'&&role!=='client')throw new Error('Некорректная роль профиля.');
   await ruSdk().login(email,password);
-  try{if(role==='master')await ruOpenMasterAccount(email);else await ruOpenClientAccount(email)}catch(err){
+  try{
+    if(role==='master'){
+      const draft=ruReadMasterRegistrationDraft(email);
+
+      if(draft){
+        const me=await ruSdk().me();
+        await ruFinishMasterRegistration(email,me);
+      }
+
+      await ruOpenMasterAccount(email);
+
+      if(draft){
+        ruClearMasterRegistrationDraft(email);
+        const pending=readPendingVerification();
+        if(pending?.role==='master'&&pending.email===email){
+          clearPendingVerification();
+        }
+      }
+    }else{
+      await ruOpenClientAccount(email);
+    }
+  }catch(err){
     // Keep a valid server session if a transient network timeout interrupted /v1/me.
     if(err?.status===401 || err?.status===403)ruSdk().clearSession();
     throw err;
@@ -4370,15 +4391,84 @@ async function ruLogin(email,password,role,status){
   $('loginPassword').value='';
   if(status)status.textContent='Вход выполнен';
 }
+const RU_MASTER_REGISTRATION_DRAFT='beautymaster_ru_pending_master_v1';
+
+function ruReadMasterRegistrationDraft(email){
+  try{
+    const draft=JSON.parse(localStorage.getItem(
+      RU_MASTER_REGISTRATION_DRAFT
+    )||'null');
+    return draft &&
+      String(draft.email||'').trim().toLowerCase()===
+      String(email||'').trim().toLowerCase()
+      ? draft : null;
+  }catch(_){return null;}
+}
+
+function ruClearMasterRegistrationDraft(email){
+  if(ruReadMasterRegistrationDraft(email)){
+    localStorage.removeItem(RU_MASTER_REGISTRATION_DRAFT);
+  }
+}
+
+async function ruFinishMasterRegistration(email,me){
+  if(ruProfileData(me,'master'))return;
+
+  const draft=ruReadMasterRegistrationDraft(email);
+
+  if(!draft||!draft.name||!draft.city||
+     !draft.phone||!draft.address){
+    throw new Error('Не найдены данные регистрации мастера.');
+  }
+
+  if(String(me?.email||'').trim().toLowerCase()!==
+     String(email||'').trim().toLowerCase()){
+    throw new Error('Сервер не подтвердил владельца аккаунта.');
+  }
+
+  const result=await ruSdk().createProfile({
+    role:'master',
+    name:draft.name,
+    city:draft.city,
+    country:'Россия',
+    details:{
+      phone:draft.phone,
+      area:draft.area||'',
+      address:draft.address,
+      specialty:draft.specialty||'',
+      activityDirection:draft.activityDirection||'',
+      publicPhoneConsent:draft.publicPhoneConsent===true
+    }
+  });
+
+  if(result?.success!==true||
+     result.role!=='master'||!result.profile_id){
+    throw new Error('Сервер не подтвердил создание профиля мастера.');
+  }
+}
+
 async function ruAfterVerification(){
   const pending=readPendingVerification(),email=pending?.email,role=pending?.role||'client',status=$('ruVerifyStatus');
   const code=String($('ruVerifyCode').value||'').trim();
   if(!email||!/^\d{8}$/.test(code)){status.textContent='Введи восьмизначный код из письма.';return;}
-  if(role!=='client'){status.textContent='Регистрация мастера пока требует дополнительной настройки календаря.';return;}
+  if(!['master','client'].includes(role)){
+    status.textContent='Некорректная роль профиля.';
+    return;
+  }
   const codeInput=$('ruVerifyCode');codeInput.disabled=true;status.textContent='Проверяю код…';
   try{
     await ruSdk().verify(email,code);
     const me=await ruSdk().me();
+
+    if(role==='master'){
+      await ruFinishMasterRegistration(email,me);
+      await ruOpenMasterAccount(email);
+      ruClearMasterRegistrationDraft(email);
+      clearPendingVerification();
+      $('ruVerifyCode').value='';
+      return;
+    }
+
     if(!ruProfileData(me,'client')){
       const draft=profiles.client||registrationDrafts.client||{};
       if(!draft.name||!draft.city)throw new Error('Не хватает имени или города. Вернись к регистрации, сохрани данные и войди вновь.');
@@ -4548,16 +4638,45 @@ $('registerForm').onsubmit=async e=>{
  const previous=profiles[registrationRole]||{};
  const profile={...previous,name:$('regName').value.trim(),phone,country:$('regCountry').value.trim(),city:$('regCity').value.trim(),area:registrationRole==='master'? $('regArea').value.trim():(previous.area||''),address:registrationRole==='master'? $('regAddress').value.trim():(previous.address||''),specialty:registrationRole==='master'? $('regSpecialty').value.trim():(previous.specialty||''),activityDirection:registrationRole==='master'? $('regActivityDirection').value:(previous.activityDirection||''),publicPhoneConsent:registrationRole==='master'&&$('regPublicPhoneConsent').checked===true,email,language:currentLanguage};
    if(nailoraIsRussianCountry(profile.country)){
-    if(registrationRole!=='client'){status.textContent='Регистрация мастера будет доступна после подключения серверного календаря. Существующий профиль мастера сохранён.';return;}
+    if(!['master','client'].includes(registrationRole)){
+      status.textContent='Некорректная роль профиля.';
+      return;
+    }
+    if(registrationRole==='master'&&!profile.address){
+      status.textContent='Укажи адрес оказания услуг.';
+      return;
+    }
     if(password.length<12){status.textContent='Для российского профиля пароль должен содержать не менее 12 символов.';return;}
     if(!profile.name||!profile.city||!profile.phone){status.textContent='Заполни имя, телефон и город.';return;}
     if(!nailoraChangeRegion(NAILORA_REGION_RU))return;
     const submit=$('createProfileButton');submit.disabled=true;
     try{
+      if(registrationRole==='master'){
+        localStorage.setItem(
+          RU_MASTER_REGISTRATION_DRAFT,
+          JSON.stringify({
+            email,
+            name:profile.name,
+            phone:profile.phone,
+            city:profile.city,
+            area:profile.area||'',
+            address:profile.address,
+            specialty:profile.specialty||'',
+            activityDirection:profile.activityDirection||'',
+            publicPhoneConsent:profile.publicPhoneConsent===true
+          })
+        );
+      }
+
       await ruSdk().register(email,password);
-      profiles.client={...(profiles.client||{}),...profile};
-      localStorage.setItem(RU_CLIENT_PROFILE_CACHE,JSON.stringify({master:null,client:profiles.client}));
-      savePendingVerification(email,'client');
+
+      if(registrationRole==='client'){
+        profiles.client={...(profiles.client||{}),...profile};
+        localStorage.setItem(RU_CLIENT_PROFILE_CACHE,
+          JSON.stringify({master:null,client:profiles.client}));
+      }
+
+      savePendingVerification(email,registrationRole);
       nailoraRememberEmailRegion(email,NAILORA_REGION_RU);
       $('regPassword').value='';
       $('verifyEmailMessage').textContent='Мы отправили восьмизначный код подтверждения на '+email+'. Введи его ниже.';
