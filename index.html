@@ -7071,14 +7071,22 @@ async function ruRenderDay(){
       available_count:union.size,unknown:failed&&union.size===0&&!dayOff,full_day:true,loaded_at:Date.now()});
     ruPaintCalendarDays();
     const own=ruOwnForDay(id,date);
-    const ownHtml=own.map(a=>scheduleRowHtml(a.start,a.end,'busy',t('Ваша запись'),
-      [a.service,a.duration?a.duration+' мин.':'',a.notes?'Комментарий: '+a.notes:''].filter(Boolean).join(' · '),
-      null,date,true,null,'',a.id)).join('');
-    const html=ruAvailableStarts.map(slotTime=>{
+    const rows=own.map(a=>({
+      start:Number(a.start),
+      html:scheduleRowHtml(a.start,a.end,'busy',t('Ваша запись'),
+        [a.service,a.duration?a.duration+' мин.':'',a.notes?'Комментарий: '+a.notes:''].filter(Boolean).join(' · '),
+        null,date,true,null,'',a.id)
+    }));
+    ruAvailableStarts.forEach(slotTime=>{
       const start=timeToMinutes(slotTime);
-      return scheduleRowHtml(start,start+30,'free',t('Свободно'),'',null,date,true,null,'','',true);
-    }).join('');
-    box.innerHTML=`<div class="schedule-header"><strong>${escapeHtml(formatDate(new Date(date+'T12:00:00')))}</strong></div><div class="schedule-list">${ownHtml}${html||'<div class="schedule-empty">Свободного времени на этот день нет.</div>'}</div>`;
+      rows.push({
+        start,
+        html:scheduleRowHtml(start,start+30,'free',t('Свободно'),'',null,date,true,null,'','',true)
+      });
+    });
+    rows.sort((a,b)=>a.start-b.start);
+    const html=rows.map(row=>row.html).join('');
+    box.innerHTML=`<div class="schedule-header"><strong>${escapeHtml(formatDate(new Date(date+'T12:00:00')))}</strong></div><div class="schedule-list">${html}${ruAvailableStarts.length?'':'<div class="schedule-empty">Свободного времени на этот день нет.</div>'}</div>`;
     bindClientBookingSlots(box);
     box.querySelectorAll('button[data-ru-edit-booking-id]').forEach(button=>button.addEventListener('click',()=>ruEditBookingComment(button.dataset.ruEditBookingId)));
     box.querySelectorAll('button[data-ru-cancel-booking-id]').forEach(button=>button.addEventListener('click',()=>void ruCancelOwnBooking(button.dataset.ruCancelBookingId)));
