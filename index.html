@@ -1348,6 +1348,12 @@ window.NAILORA_RU_API_BASE = 'https://beautymaster-ru.duckdns.org'; // Read-only
           body:{action:'client_favorites',operation,ids}
         });
       },
+      updateClientProfile(fields){
+        return request('POST','/v1/me/profiles',{
+          auth:true,
+          body:{...fields,action:'update_client_profile'}
+        });
+      },
       updateMasterProfile(fields){
         return request('POST','/v1/me/profiles',{
           auth:true,
@@ -3993,7 +3999,7 @@ async function ruOpenClientAccount(email){
   try{saved=JSON.parse(localStorage.getItem(RU_CLIENT_PROFILE_CACHE)||'{}').client||{};}catch(_){}
   const candidate=String(profiles.client?.email||'').trim().toLowerCase()===accountEmail?(profiles.client||{}):saved;
   const cached=String(candidate.email||'').trim().toLowerCase()===accountEmail?candidate:{};
-  profiles.client={...cached,name:p.name||cached.name||'',phone:p.phone||cached.phone||'',country:'Россия',city:p.city||cached.city||'',email:accountEmail,profileId:p.profile_id,cloudId:'',avatar:String(p.avatar_url||''),avatarUrl:String(p.avatar_url||''),language:currentLanguage};
+  profiles.client={...cached,name:p.name||cached.name||'',phone:typeof p.phone==='string'?p.phone:'',country:'Россия',city:p.city||cached.city||'',email:accountEmail,profileId:p.profile_id,cloudId:'',avatar:String(p.avatar_url||''),avatarUrl:String(p.avatar_url||''),language:currentLanguage};
   try{localStorage.setItem(RU_CLIENT_PROFILE_CACHE,JSON.stringify({master:null,client:profiles.client}));}catch(_){}
   chosenRole='client';activeRole='client';
   nailoraRememberEmailRegion(email,NAILORA_REGION_RU);
@@ -4546,8 +4552,25 @@ async function ruAfterVerification(){
 
     if(!ruProfileData(me,'client')){
       const draft=profiles.client||registrationDrafts.client||{};
-      if(!draft.name||!draft.city)throw new Error('Не хватает имени или города. Вернись к регистрации, сохрани данные и войди вновь.');
-      await ruSdk().createProfile({role:'client',name:draft.name,city:draft.city,country:'Россия'});
+      if(String(me?.email||'').trim().toLowerCase()!==String(email||'').trim().toLowerCase()||
+         String(draft.email||'').trim().toLowerCase()!==String(email||'').trim().toLowerCase()){
+        throw new Error('Не удалось подтвердить владельца профиля.');
+      }
+      if(!draft.name||!draft.city||!draft.phone){
+        throw new Error('Не хватает имени, города или телефона.');
+      }
+      const result=await ruSdk().createProfile({
+        role:'client',
+        name:draft.name,
+        city:draft.city,
+        country:'Россия',
+        details:{
+          phone:String(draft.phone).trim()
+        }
+      });
+      if(result?.success!==true||result.role!=='client'||!result.profile_id){
+        throw new Error('Сервер не подтвердил создание профиля клиента.');
+      }
     }
     clearPendingVerification();
     $('ruVerifyCode').value='';
@@ -6058,10 +6081,82 @@ $('masterCurrencyChoice').onchange=async()=>{
 $('accountEditForm').onsubmit=async e=>{
  e.preventDefault();if(!activeRole)return;
  if(ruIsAccount()){
-  if(activeRole!=='master'){
-    alert('Редактирование российского профиля клиента пока недоступно.');
+  if(activeRole==='client'){
+    const owner=profiles.client;
+    const btn=$('accountEditForm').querySelector('[type=submit]');
+    if(!owner?.profileId||!ruSdk().isAuthenticated())return;
+    if(btn?.disabled)return;
+
+    const fields={
+      name:$('settingsName').value.trim(),
+      phone:$('settingsPhone').value.trim(),
+      country:$('settingsCountry').value.trim(),
+      city:$('settingsCity').value.trim()
+    };
+
+    if(!fields.name||!fields.phone||!fields.city){
+      alert('Заполни имя, телефон и город.');
+      return;
+    }
+
+    if(!nailoraIsRussianCountry(fields.country)){
+      alert('Изменение региона аккаунта недоступно.');
+      return;
+    }
+
+    if(btn)btn.disabled=true;
+
+    try{
+      const saved=await ruSdk().updateClientProfile(fields);
+
+      if(saved?.success!==true||
+         String(saved.profile_id)!==String(owner.profileId)||
+         saved.name!==fields.name||
+         saved.phone!==fields.phone||
+         saved.city!==fields.city||
+         saved.country!=='Россия'){
+        throw new Error('Сервер не подтвердил сохранение');
+      }
+
+      if(!ruIsAccount()||activeRole!=='client'||
+         profiles.client!==owner)return;
+
+      profiles.client={
+        ...owner,
+        name:saved.name,
+        phone:saved.phone,
+        city:saved.city,
+        country:saved.country
+      };
+
+      try{
+        localStorage.setItem(
+          RU_CLIENT_PROFILE_CACHE,
+          JSON.stringify({master:null,client:profiles.client})
+        );
+      }catch(_){}
+
+      $('settingsCountry').value=saved.country;
+      refreshRoleGreetings();
+      renderProfileAvatar('client');
+
+      if(owner.city!==saved.city){
+        $('searchCountry').value=saved.country;
+        $('searchCity').value=saved.city;
+      }
+
+      showAppToast('Профиль успешно сохранён.');
+    }catch(err){
+      if(activeRole==='client'&&profiles.client===owner){
+        alert('Не удалось сохранить профиль: '+err.message);
+      }
+    }finally{
+      if(btn)btn.disabled=false;
+    }
     return;
   }
+
+  if(activeRole!=='master')return;
 
   const owner=profiles.master;
   const btn=$('accountEditForm').querySelector('[type=submit]');
