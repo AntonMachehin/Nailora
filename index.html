@@ -1745,6 +1745,21 @@ window.NAILORA_RU_API_BASE = 'https://beautymaster-ru.duckdns.org'; // Read-only
  }
 }
 </style>
+<style>
+#clientSearchCollapse > .bm-my-bookings-inner {
+ transform:translateY(-12px);
+ transition:transform .38s ease;
+}
+#clientSearchCollapse.is-expanded > .bm-my-bookings-inner {
+ transform:translateY(0);
+}
+@media(prefers-reduced-motion:reduce) {
+ #clientSearchCollapse > .bm-my-bookings-inner {
+   transition:none;
+   transform:none;
+ }
+}
+</style>
 </head>
 <body class="auth-pending">
 <script>window.__nailoraClearLoadGuard&&window.__nailoraClearLoadGuard();</script>
@@ -1817,8 +1832,13 @@ window.NAILORA_RU_API_BASE = 'https://beautymaster-ru.duckdns.org'; // Read-only
  </div>
  <div id="clientSearchCollapse" class="bm-my-bookings-panel" inert aria-hidden="true">
     <div class="bm-my-bookings-inner">
-    <div class="panel" id="masterSearchPanel"><h2>Найти мастера</h2><p class="muted">Выбери направление деятельности, страну и город, чтобы найти подходящего мастера.</p><label for="searchActivityDirection">Направление деятельности</label><select id="searchActivityDirection"><option value="">Все направления</option><option value="Маникюр и педикюр">Маникюр и педикюр</option><option value="Парикмахерские услуги">Парикмахерские услуги</option><option value="Брови и ресницы">Брови и ресницы</option><option value="Массаж">Массаж</option><option value="Косметология">Косметология</option><option value="Визаж">Визаж</option><option value="Эпиляция">Эпиляция</option><option value="Другое">Другое</option></select><div class="row" style="margin-top:10px"><div><label for="searchCountry">Страна</label><input id="searchCountry" maxlength="100" placeholder="Страна"/></div><div><label for="searchCity">Город / населённый пункт</label><input id="searchCity" maxlength="120" placeholder="Город или населённый пункт"/></div></div><div class="row" style="margin-top:10px"><button class="btn primary fixed" id="searchMastersButton" type="button">Найти мастеров</button><button class="btn fixed" id="resetMasterSearch" type="button">Мой город</button></div><div id="masterSearchResults" style="margin-top:14px"><p class="muted">Введи страну и город для поиска.</p></div></div>
+    <div class="panel" id="masterSearchPanel"><h2>Найти мастера</h2><p class="muted">Выбери направление деятельности, страну и город, чтобы найти подходящего мастера.</p><label for="searchActivityDirection">Направление деятельности</label><select id="searchActivityDirection"><option value="">Все направления</option><option value="Маникюр и педикюр">Маникюр и педикюр</option><option value="Парикмахерские услуги">Парикмахерские услуги</option><option value="Брови и ресницы">Брови и ресницы</option><option value="Массаж">Массаж</option><option value="Косметология">Косметология</option><option value="Визаж">Визаж</option><option value="Эпиляция">Эпиляция</option><option value="Другое">Другое</option></select><div class="row" style="margin-top:10px"><div><label for="searchCountry">Страна</label><input id="searchCountry" maxlength="100" placeholder="Страна"/></div><div><label for="searchCity">Город / населённый пункт</label><input id="searchCity" maxlength="120" placeholder="Город или населённый пункт"/></div></div><div class="row" style="margin-top:10px"><button class="btn primary fixed" id="searchMastersButton" type="button">Найти мастеров</button><button class="btn fixed" id="resetMasterSearch" type="button">Мой город</button></div></div>
  </div></div>
+ <div class="panel" id="clientSearchResultsPanel">
+   <div id="masterSearchResults">
+     <p class="muted">Введи страну и город для поиска.</p>
+   </div>
+ </div>
     <div class="panel hidden" id="clientFavoriteMastersPanel"><h2>Мои мастера</h2><p class="muted">Сохранённые мастера всегда под рукой. Выбери мастера, чтобы открыть его расписание.</p><div id="clientFavoriteMastersList"><p class="muted">Загрузка…</p></div></div>
 <div class="panel hidden"><div class="row"><button class="btn fixed" id="clientPrev" type="button">←</button><h2 id="clientMonthTitle" style="text-align:center;margin:0;flex:2"></h2><button class="btn fixed" id="clientNext" type="button">→</button></div><div class="row" style="margin-top:10px"><label style="flex:0 0 150px">Вид календаря<select id="clientCalendarView"><option value="month">Месяц</option><option value="week">Неделя</option></select></label><div class="muted small" style="align-self:end">В ячейках показаны только начало и конец рабочего дня. Занятые дни отмечены цветом, личные данные клиентов скрыты.</div></div><div class="grid" id="clientCalendarGrid" style="margin-top:10px"></div></div>
  <div class="panel hidden"><h2>Расписание выбранного дня</h2><p class="muted small">Показаны только начала записи, для которых хватает времени на услугу. Перерывы и занятое время других клиентов скрыты.</p><div id="clientDaySchedule" class="schedule-list"></div></div>
@@ -7375,6 +7395,7 @@ function showClientMasterView(view='search'){
  button.classList.toggle('active',search);
  button.setAttribute('aria-expanded',String(search));
 
+ $('clientSearchResultsPanel').classList.toggle('hidden',favorites);
  $('clientFavoriteMastersPanel').classList.toggle('hidden',!favorites);
  $('clientFavoritesTab').classList.toggle('active',favorites);
 
@@ -7384,11 +7405,8 @@ function showClientMasterView(view='search'){
      renderFavoriteMastersError();
    });
 
- if(!search&&!favorites){
-   setClientSchedulePanelsVisible(false);
- }else if(selectedClientMasterKey||ruSelectedMasterId){
-   renderClientCalendar();
- }
+ // Keep the selected master and calendar unchanged
+ // when opening or closing search filters.
 }
 
 $('clientSearchTab').onclick=()=>{
@@ -7449,10 +7467,7 @@ $('resetMasterSearch').onclick=()=>{$('searchCountry').value=profiles.client?.co
 function selectClientScheduleDay(ds){if(!ds)return;clientSelectedDate=ds;clientCursor=new Date(ds+'T12:00:00');clientCursor.setDate(1);renderClientCalendar();const target=$('clientDaySchedule');if(target)target.scrollIntoView({behavior:'smooth',block:'start'})}
 function clientDayLabel(ds){const d=new Date(ds+'T12:00:00');return new Intl.DateTimeFormat(LOCALES[currentLanguage]||currentLanguage,{weekday:'short',day:'numeric',month:'short'}).format(d)}
 function setClientSchedulePanelsVisible(visible){
- visible=!!visible&&(
-   $('clientSearchTab').getAttribute('aria-expanded')==='true'||
-   $('clientFavoritesTab').classList.contains('active')
- );
+ visible=!!visible;
  document.querySelectorAll(
    '.bm-profile-card [data-profile-action="choose"]'
  ).forEach(button=>{
