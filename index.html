@@ -1397,6 +1397,13 @@ window.NAILORA_RU_API_BASE = 'https://beautymaster-ru.duckdns.org'; // Read-only
       cancelMasterAppointment(id){return request('POST','/v1/appointments/'+uuid(id)+'/cancel',{
         auth:true, masterAction:true, body:{master_cancel:true}
       })},
+      decideBookingApproval(id,decision){
+        if(!['approve','reject'].includes(decision))
+          throw new Error('Некорректное решение по заявке');
+        return request('POST','/v1/appointments/'+uuid(id)+'/approval',{
+          auth:true,masterAction:true,body:{decision}
+        });
+      },
       // By design NEVER accepts client-supplied price, paid, owner, or status.
       // request_id MUST stay the same when retrying the same booking intent.
       // No price, paid status, phone, photos, or notes sent until server support is verified.
@@ -1406,7 +1413,8 @@ window.NAILORA_RU_API_BASE = 'https://beautymaster-ru.duckdns.org'; // Read-only
           service_id:String(x?.service_id||''),
           date:String(x?.date||''),
           start_time:String(x?.start_time||''),
-          request_id:uuid(x?.request_id)
+          request_id:uuid(x?.request_id),
+          approval_flow:true
         };
         if(!body.service_id || !/^\d{4}-\d{2}-\d{2}$/.test(body.date) || !/^([01]\d|2[0-3]):(00|30)$/.test(body.start_time)) {
           throw new Error('Invalid booking parameters');
@@ -1608,6 +1616,25 @@ window.NAILORA_RU_API_BASE = 'https://beautymaster-ru.duckdns.org'; // Read-only
 }
 </style>
 
+<style>
+.schedule-row.ru-approval-pending {
+  background: rgba(224,151,43,.14);
+  border: 1px solid #D99A39;
+  border-left: 4px solid #D99A39;
+}
+.ru-approval-state {
+  display: block;
+  font-weight: 700;
+  color: #D18A28;
+  margin-top: 6px;
+}
+.ru-approval-countdown {
+  display: block;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  margin-top: 4px;
+}
+</style>
 </head>
 <body class="auth-pending">
 <script>window.__nailoraClearLoadGuard&&window.__nailoraClearLoadGuard();</script>
@@ -4113,6 +4140,22 @@ async function ruLoadMasterClients(ownerData,ownerId){
     }
   }
 }
+function ruMasterSnapshotAppointment(a){
+    if(!a||typeof a.id!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(a.local_date||'')||
+       !/^([01]\d|2[0-3]):[0-5]\d$/.test(a.local_time||''))
+      throw new Error('Сервер вернул запись с некорректной датой или временем.');
+    return {
+      id:String(a.id), cloudId:'', _ruServer:true, _ruClientAccountId:a.client_id||null, _ruMasterClientId:a.master_client_id||null, _ruClientAvatar:typeof a.avatar_url==='string'?a.avatar_url:'', _ruTrustStatus:a.trust_status||'new', source:'client-booking',
+      name:String(a.client_name||'Клиент'),phone:String(a.client_phone||''),
+      service:String(a.service_name||''),date:a.local_date,time:a.local_time,
+      durationMinutes:Number(a.duration_minutes)||60,price:Number(a.price)||0,
+      paid:a.paid===true,notes:String(a.notes||''),
+      status:normalizeAppointmentStatus(a.status),
+      _ruApprovalExpiresAt:a.approval_expires_at||null,
+      photos:Array.isArray(a.photos)?a.photos.filter(isImageData).slice(0,MAX_COMMENT_PHOTOS):[]
+    };
+}
+
 async function ruOpenMasterAccount(email,verifiedMe){
   const me=verifiedMe?.master_data ? verifiedMe : await ruSdk().me({include_master:true});
   const p=ruProfileData(me,'master');
@@ -4137,20 +4180,9 @@ async function ruOpenMasterAccount(email,verifiedMe){
             amount:Number(x.amount),note:String(x.note||'')};
   });
   // Convert only authoritative server fields; local_date/local_time come from the master's time zone.
-  const appointments=remoteAppointments.map(a=>{
-    if(!a||typeof a.id!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(a.local_date||'')||
-       !/^([01]\d|2[0-3]):[0-5]\d$/.test(a.local_time||''))
-      throw new Error('Сервер вернул запись с некорректной датой или временем.');
-    return {
-      id:String(a.id), cloudId:'', _ruServer:true, _ruClientAccountId:a.client_id||null, _ruMasterClientId:a.master_client_id||null, _ruClientAvatar:typeof a.avatar_url==='string'?a.avatar_url:'', _ruTrustStatus:a.trust_status||'new', source:'client-booking',
-      name:String(a.client_name||'Клиент'),phone:String(a.client_phone||''),
-      service:String(a.service_name||''),date:a.local_date,time:a.local_time,
-      durationMinutes:Number(a.duration_minutes)||60,price:Number(a.price)||0,
-      paid:a.paid===true,notes:String(a.notes||''),
-      status:normalizeAppointmentStatus(a.status),
-      photos:Array.isArray(a.photos)?a.photos.filter(isImageData).slice(0,MAX_COMMENT_PHOTOS):[]
-    };
-  });
+  const appointments=remoteAppointments.map(
+    ruMasterSnapshotAppointment
+  );
   const services=remoteServices.map(x=>({
     id:String(x.id),name:String(x.name||''),durationMinutes:Number(x.duration_minutes)||60,
     price:Number(x.price)||0
@@ -4222,6 +4254,15 @@ document.addEventListener('click',event=>{
   // Financial writes are routed to PostgreSQL; all other master writes remain blocked.
   if(button.closest('#expenseForm')&&button.type==='submit')return;
   if(button.closest('#finance')&&button.getAttribute('onclick')?.startsWith('deleteExpense('))return;
+  if(button.closest('#daySchedule') &&
+     ['approve','reject'].includes(button.dataset.ruApprovalDecision)){
+    const ap=data.appointments.find(
+      x=>String(x.id)===button.dataset.ruApprovalId
+    );
+    if(ap?._ruServer===true &&
+       ap.status==='pending_approval')return;
+  }
+
   // Authorize only cancelling a real server-owned, still booked appointment.
   const cancelMatch=(button.getAttribute('onclick')||'').match(/^cancelMasterAppointment\('([0-9a-fA-F-]{36})'\)$/);
   if(cancelMatch){
@@ -4371,7 +4412,9 @@ function ruOwnForDay(masterId,date){
     id:String(a.id),date,
     start:timeToMinutes(ruMasterLocalTime(a.start_time).time),
     end:timeToMinutes(ruMasterLocalTime(a.end_time)?.time||''),
-    service:String(a.service_name||''),duration:Number(a.duration_minutes)||0,notes:String(a.notes||'')
+    service:String(a.service_name||''),duration:Number(a.duration_minutes)||0,notes:String(a.notes||''),
+    status:String(a.status||''),
+    approval_expires_at:a.approval_expires_at||null
   })).filter(a=>a.end>a.start&&a.start>=0&&a.end<=1440).sort((x,y)=>x.start-y.start);
 }
 function ruPaintCalendarDays(){
@@ -4388,7 +4431,8 @@ function ruPaintCalendarDays(){
   btn.classList.toggle('ru-unknown',!!summary?.unknown);
   const old=btn.querySelector('.ru-day-label');if(old)old.remove();
   const label=document.createElement('small');label.className='ru-day-label';
-  if(own.length)label.textContent='Ваша запись';
+  if(own.length)label.textContent=own.some(a=>a.status==='pending_approval')
+    ?'На рассмотрении':'Ваша запись';
   else if(dayOff)label.textContent='Выходной';
   else if(free)label.textContent='Есть свободное время';
   else if(noFree)label.textContent='Нет свободного времени';
@@ -4889,7 +4933,7 @@ async function refreshCloudDataForRole(role){
   await syncCloudAppointment(appointment,'master','upsert');
  }
 }
-function normalizeAppointmentStatus(value){const status=String(value||'booked').trim().toLowerCase();return status==='completed'?'completed':status==='cancelled'?'cancelled':'booked'}
+function normalizeAppointmentStatus(value){const status=String(value||'booked').trim().toLowerCase();return status==='pending_approval'?'pending_approval':status==='completed'?'completed':status==='cancelled'?'cancelled':'booked'}
 function remoteAppointmentToLocal(r){
  const st=new Date(r.start_time),en=new Date(r.end_time);
  const date=iso(st),time=minutesToTime(st.getHours()*60+st.getMinutes());
@@ -6421,7 +6465,9 @@ function renderMasterDashboard(){
 
  const appointments=(Array.isArray(data.appointments)
    ? data.appointments : []).filter(a=>
-   normalizeAppointmentStatus(a.status)!=='cancelled'
+   normalizeAppointmentStatus(a.status)!=='cancelled' &&
+   !(ruMasterReadOnly() &&
+     a.status==='pending_approval')
  );
 
  const today=iso(new Date());
@@ -6488,7 +6534,10 @@ function renderCalendarInsights(rangeStart,rangeLength){
  const box=$('calendarInsights');if(!box)return;
  const dates=Array.from({length:rangeLength},(_,i)=>{const d=new Date(rangeStart);d.setDate(rangeStart.getDate()+i);return iso(d)});
  const dateSet=new Set(dates);
- const appointments=(Array.isArray(data.appointments)?data.appointments:[]).filter(a=>dateSet.has(a.date));
+ const appointments=(Array.isArray(data.appointments)?data.appointments:[]).filter(a=>
+   dateSet.has(a.date) &&
+   !(ruMasterReadOnly() && a.status==='pending_approval')
+ );
  const bookedDays=new Set(appointments.map(a=>a.date)).size;
  const daysOff=dates.filter(ds=>isDayOff(ds)).length;
  const paid=appointments.filter(a=>a.paid===true||a.paid==='true').length;
@@ -7168,7 +7217,8 @@ async function ruRenderDay(){
     const own=ruOwnForDay(id,date);
     const rows=own.map(a=>({
       start:Number(a.start),
-      html:scheduleRowHtml(a.start,a.end,'busy',t('Ваша запись'),
+      html:scheduleRowHtml(a.start,a.end,'busy',
+        a.status==='pending_approval'?'Временная бронь':t('Ваша запись'),
         [a.service,a.duration?a.duration+' мин.':'',a.notes?'Комментарий: '+a.notes:''].filter(Boolean).join(' · '),
         null,date,true,null,'',a.id)
     }));
@@ -7202,7 +7252,7 @@ function ruCloseBookingComment(){
 function ruEditBookingComment(id){
   const booking=ruAuthorizedBooking(id);
   if(!booking){showAppToast('Не удалось подтвердить вашу запись. Обнови календарь.');return;}
-  if(!(new Date(booking.start_time).getTime()>Date.now())||booking.paid===true){
+  if(booking.status!=='booked'||!(new Date(booking.start_time).getTime()>Date.now())||booking.paid===true){
     showAppToast('Изменять можно только будущую неоплаченную запись.');return;
   }
   ruEditBookingId='';ruBookingEditingNoteId=String(id);
@@ -7238,7 +7288,7 @@ $('ruBookingCommentForm').onsubmit=async e=>{
   e.preventDefault();if(ruNoteSaving)return;
   const id=ruBookingEditingNoteId,booking=ruAuthorizedBooking(id);
   if(!booking){$('ruBookingCommentStatus').textContent='Запись больше не доступна для изменения.';return;}
-  if(!(new Date(booking.start_time).getTime()>Date.now())||booking.paid===true){
+  if(booking.status!=='booked'||!(new Date(booking.start_time).getTime()>Date.now())||booking.paid===true){
     $('ruBookingCommentStatus').textContent='Изменять можно только будущую неоплаченную запись.';return;
   }
   const serviceId=$('ruBookingEditService').value;
@@ -7293,7 +7343,8 @@ async function ruCancelOwnBooking(id){
   if(!booking){showAppToast('Запись не найдена или недоступна для отмены.');return;}
   if(ruCancelPendingIds.has(String(id)))return;
   const time=ruMasterLocalTime(booking.start_time);
-  if(!confirm('Удалить запись'+(time?' на '+time.date+' в '+time.time:'')+'? На сервере она будет отменена, а время освободится.'))return;
+  if(!confirm((booking.status==='pending_approval'
+    ?'Отозвать заявку':'Удалить запись')+(time?' на '+time.date+' в '+time.time:'')+'? На сервере она будет отменена, а время освободится.'))return;
   ruCancelPendingIds.add(String(id));let accepted=false;
   try{
     const response=await ruSdk().cancel(id);
@@ -7386,9 +7437,17 @@ async function ruSubmitBooking(){
       if(local&&local.date===date&&local.time===time)showAppToast('Запись изменена и подтверждена сервером.');
       else showAppToast('Сервер принял изменение. Проверь новую дату и время после обновления страницы.');
     }else{
-      showAppToast('Запись подтверждена российским сервером.');
-      await ruRenderDay();
-      void ruLoadMyBookings();
+      const booking=result.booking;
+
+      if(booking.status==='pending_approval'){
+        showAppToast('Заявка отправлена мастеру. Время временно зарезервировано.');
+      }else if(booking.status==='booked'){
+        showAppToast('Запись подтверждена российским сервером.');
+      }else{
+        showAppToast('Сервер вернул существующую запись. Проверяю её статус.');
+      }
+
+      await ruLoadMyBookings();
     }
   }catch(err){
     showAppToast(editId?'Не удалось подтвердить перенос: '+(err?.message||'ошибка соединения')+'. Проверь исходную запись перед повтором.':'Запись не подтверждена: '+(err?.message||'ошибка соединения')+'. При повторе используем тот же запрос.');
@@ -7539,10 +7598,246 @@ function bmShowTrustLabel(event){
 document.addEventListener('click',bmShowTrustLabel);
 document.addEventListener('keydown',bmShowTrustLabel);
 
+function ruApprovalTimeLeft(value){
+ const expiry=Date.parse(value||'');
+ if(!Number.isFinite(expiry))return 'Срок ожидания неизвестен';
+ const seconds=Math.max(0,Math.ceil((expiry-Date.now())/1000));
+ if(!seconds)return 'Срок ожидания истёк';
+ const pad=n=>String(n).padStart(2,'0');
+ return pad(Math.floor(seconds/3600))+':'+
+   pad(Math.floor(seconds/60)%60)+':'+pad(seconds%60);
+}
+
+function ruApprovalCountdownHtml(expiry){
+ return `<small class="ru-approval-countdown"
+   data-ru-approval-expiry="${escapeHtml(expiry||'')}">${escapeHtml(ruApprovalTimeLeft(expiry))}</small>`;
+}
+
+setInterval(()=>{
+ document.querySelectorAll('[data-ru-approval-expiry]').forEach(el=>{
+   const value=ruApprovalTimeLeft(el.dataset.ruApprovalExpiry);
+   if(el.textContent!==value)el.textContent=value;
+ });
+},1000);
+
+const ruApprovalDecisionPending=new Set();
+let ruApprovalRefreshBusy=false;
+
+async function ruRefreshApprovalStates(){
+ if(document.hidden||ruApprovalRefreshBusy||
+    !ruIsAccount()||!ruSdk().isAuthenticated())return;
+
+ // Не вмешиваемся в открытые формы.
+ if(document.querySelector('dialog[open]'))return;
+
+ ruApprovalRefreshBusy=true;
+
+ try{
+   if(activeRole==='master'){
+     if(!$('masterApp')?.getClientRects().length||
+        ruApprovalDecisionPending.size)return;
+
+     const owner=data;
+     const ownerId=String(profiles.master?.profileId||'');
+     const before=new Map(owner.appointments.map(
+       a=>[String(a.id),a.status]
+     ));
+
+     const me=await ruSdk().me({include_master:true});
+
+     if(!ruClientOwnerCurrent(owner,ownerId))return;
+     if(ruApprovalDecisionPending.size)return;
+
+     const snapshot=me?.master_data;
+
+     if(String(snapshot?.profile?.id)!==ownerId||
+        !Array.isArray(snapshot?.appointments))return;
+
+     const incoming=snapshot.appointments.filter(a=>
+       a.status==='pending_approval'||
+       before.get(String(a.id))==='pending_approval'
+     ).map(ruMasterSnapshotAppointment);
+
+     let changed=false,added=false;
+
+     for(const fresh of incoming){
+       const id=String(fresh.id);
+       const existing=owner.appointments.find(
+         a=>String(a.id)===id
+       );
+
+       if(existing){
+         if(existing.status!==before.get(id)||
+            existing.status!=='pending_approval')continue;
+
+         if(existing.status!==fresh.status||
+            existing._ruApprovalExpiresAt!==
+              fresh._ruApprovalExpiresAt){
+           Object.assign(existing,fresh);
+           changed=true;
+         }
+       }else if(!before.has(id)&&
+                fresh.status==='pending_approval'){
+         owner.appointments.push(fresh);
+         changed=true;
+         added=true;
+       }
+     }
+
+     if(changed){
+       renderCalendar();
+       renderAppointments();
+       renderFinance();
+       if(added)void ruLoadMasterClients(owner,ownerId);
+     }
+
+   }else if(activeRole==='client'){
+     if(!$('clientApp')?.getClientRects().length||
+        ruNoteSaving||ruCancelPendingIds.size)return;
+
+     const ownerId=String(profiles.client?.profileId||'');
+     const before=ruOwnBookings;
+     const sequence=ruBookingsLoadSequence;
+
+     const fresh=await ruSdk().appointments({role:'client'});
+
+     if(!ruIsAccount()||activeRole!=='client'||
+        !ruSdk().isAuthenticated()||
+        String(profiles.client?.profileId||'')!==ownerId||
+        before!==ruOwnBookings||
+        sequence!==ruBookingsLoadSequence||
+        ruNoteSaving||ruCancelPendingIds.size)return;
+
+     if(fresh?.success!==true||fresh.role!=='client'||
+        !Array.isArray(fresh.items))return;
+
+     if(JSON.stringify(before)!==JSON.stringify(fresh.items)){
+       ruOwnBookings=fresh.items;
+       if(ruSelectedMasterId){
+         ruPaintCalendarDays();
+         void ruRenderDay();
+       }
+     }
+   }
+
+ }catch(error){
+   console.warn('Approval refresh:',error?.status||'unavailable');
+ }finally{
+   ruApprovalRefreshBusy=false;
+ }
+}
+
+setInterval(()=>void ruRefreshApprovalStates(),30000);
+
+window.addEventListener('focus',
+ ()=>void ruRefreshApprovalStates());
+
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden)void ruRefreshApprovalStates();
+});
+
+async function ruDecideApproval(id,decision){
+ if(!ruMasterReadOnly()||!ruSdk().isAuthenticated())return;
+ if(!['approve','reject'].includes(decision))return;
+
+ const owner=data;
+ const ownerId=String(profiles.master?.profileId||'');
+ const key=String(id);
+ const ap=owner.appointments.find(x=>String(x.id)===key);
+
+ if(!ap||ap._ruServer!==true||
+    ap.status!=='pending_approval'||
+    ruApprovalDecisionPending.has(key))return;
+
+ if(decision==='reject' &&
+    !confirm('Отклонить заявку и освободить время?'))return;
+
+ ruApprovalDecisionPending.add(key);
+
+ try{
+   const response=await ruSdk().decideBookingApproval(key,decision);
+   const item=response?.item;
+
+   if(response?.success!==true ||
+      item?.success!==true ||
+      String(item.id)!==key ||
+      !['approved','rejected','expired'].includes(item.outcome) ||
+      item.status!==(item.outcome==='approved'?'booked':'cancelled')){
+     throw new Error('Сервер не подтвердил решение');
+   }
+
+   if(!ruClientOwnerCurrent(owner,ownerId))return;
+
+   ap.status=item.status;
+   ap._ruApprovalExpiresAt=null;
+
+   renderCalendar();
+   renderAppointments();
+   renderFinance();
+
+   showAppToast({
+     approved:'Запись подтверждена.',
+     rejected:'Заявка отклонена. Время освобождено.',
+     expired:'Срок ожидания истёк. Время освобождено.'
+   }[item.outcome]);
+
+ }catch(error){
+   if(ruClientOwnerCurrent(owner,ownerId)){
+     showAppToast('Не удалось обработать заявку: '+
+       String(error?.message||'Ошибка соединения')+
+       '. Обнови календарь.');
+   }
+ }finally{
+   ruApprovalDecisionPending.delete(key);
+ }
+}
+
+document.addEventListener('click',event=>{
+ const button=event.target?.closest?.(
+   '#daySchedule button[data-ru-approval-decision]'
+ );
+ if(!button||!ruMasterReadOnly())return;
+ event.preventDefault();
+ void ruDecideApproval(
+   button.dataset.ruApprovalId,
+   button.dataset.ruApprovalDecision
+ );
+});
+
 function scheduleRowHtml(start,end,kind,label,detail='',appointmentId=null,date=null,clientView=false,blockId=null,slotServiceId='',ruOwnAppointmentId='',showStartOnly=false){
  const ap=appointmentId?data.appointments.find(a=>String(a.id)===String(appointmentId)):null;
+ const masterPending=!!ap&&!clientView&&ruMasterReadOnly()&&
+   ap._ruServer===true&&ap.status==='pending_approval';
+
+ const clientPending=clientView&&ruOwnAppointmentId
+   ?ruOwnBookings.find(x=>
+       String(x.id)===String(ruOwnAppointmentId)&&
+       String(x.master_id)===String(ruSelectedMasterId)&&
+       x.status==='pending_approval'&&
+       ruIsAccount()&&activeRole==='client')
+   :null;
+
+ const pending=masterPending||!!clientPending;
+
  let actions='';
- if(ap&&!clientView){
+
+ if(clientPending){
+   actions=`<div class="schedule-actions">
+     <button class="btn danger fixed" type="button"
+       data-ru-cancel-booking-id="${escapeHtml(ruOwnAppointmentId)}">Отозвать заявку</button>
+   </div>`;
+ }
+ else if(masterPending){
+   actions=`<div class="schedule-actions">
+     <button class="btn fixed" type="button"
+       data-ru-approval-id="${escapeHtml(ap.id)}"
+       data-ru-approval-decision="approve">Подтвердить</button>
+     <button class="btn danger fixed" type="button"
+       data-ru-approval-id="${escapeHtml(ap.id)}"
+       data-ru-approval-decision="reject">Отклонить</button>
+   </div>`;
+ }
+ else if(ap&&!clientView){
   const completionLabel=normalizeAppointmentStatus(ap.status)==='completed'?'Вернуть в запланированные':'Отметить приём состоявшимся';
   actions=`<div class="schedule-actions"><button class="btn fixed" type="button" onclick="toggleAppointmentCompleted('${escapeHtml(ap.id)}')">${escapeHtml(t(completionLabel))}</button><button class="btn fixed" type="button" onclick="togglePaid('${escapeHtml(ap.id)}')">${escapeHtml(ap.paid?(ruMasterReadOnly()?t('Оплачено'):t('Снять оплату')):t('Отметить оплату'))}</button><button class="btn fixed" type="button" onclick="editAppointment('${escapeHtml(ap.id)}')">${escapeHtml(t('Изменить'))}</button><button class="btn danger fixed" type="button" onclick="cancelMasterAppointment('${escapeHtml(ap.id)}')">${escapeHtml(t('Отменить запись'))}</button><button class="btn fixed" type="button" onclick="remindAppointment('${escapeHtml(ap.id)}')">${escapeHtml(t('Напомнить клиенту'))}</button></div>`
  }
@@ -7555,9 +7850,13 @@ function scheduleRowHtml(start,end,kind,label,detail='',appointmentId=null,date=
  const slotAttrs=date?` data-slot-date="${escapeHtml(date)}" data-slot-start="${start}" data-slot-end="${end}"`:'';const serviceAttrs=clientView&&kind==='free'&&slotServiceId?` data-slot-service-id="${escapeHtml(slotServiceId)}"`:'';
  const blockAttrs=blockId&&!clientView?` data-block-id="${escapeHtml(blockId)}"`:'';
  const clientAttrs=clientView&&kind==='free'?' role="button" tabindex="0" aria-label="Забронировать свободное время"':'';
- const classes=`schedule-row ${kind}${clientView&&kind==='free'?' client-bookable':''}${!clientView&&kind==='free'?' master-slot':''}${ap&&normalizeAppointmentStatus(ap.status)==='completed'?' completed':''}`;
+ const classes=`schedule-row ${kind}${pending?' ru-approval-pending':''}${clientView&&kind==='free'?' client-bookable':''}${!clientView&&kind==='free'?' master-slot':''}${ap&&normalizeAppointmentStatus(ap.status)==='completed'?' completed':''}`;
  const canSeeAppointment=!!ap&&(!clientView||clientOwnsAppointment(ap));
- const appointmentStateHtml=ap&&!clientView?`<small class="schedule-note">${ap.status==='completed'?'✓ '+escapeHtml(t('Приём состоялся'))+' · ':''}${escapeHtml(t(ap.paid?'Оплачено':'Не оплачено'))}</small>`:'';
+ const appointmentStateHtml=pending?
+   `<small class="ru-approval-state">${clientPending?'Ожидает подтверждения':'На рассмотрении'}</small>
+    ${ruApprovalCountdownHtml(clientPending
+      ?clientPending.approval_expires_at:ap._ruApprovalExpiresAt)}`:
+   ap&&!clientView?`<small class="schedule-note">${ap.status==='completed'?'✓ '+escapeHtml(t('Приём состоялся'))+' · ':''}${escapeHtml(t(ap.paid?'Оплачено':'Не оплачено'))}</small>`:'';
  const noteHtml=canSeeAppointment&&ap.notes?`<small class="schedule-note">${escapeHtml(t('Комментарий:'))} ${escapeHtml(ap.notes)}</small>`:'';
  const photos=canSeeAppointment&&Array.isArray(ap.photos)?ap.photos.filter(isImageData).slice(0,MAX_COMMENT_PHOTOS):[];
  const photosHtml=photos.length?`<div class="schedule-photos">${photos.map((src,i)=>`<a href="${escapeHtml(src)}" target="_blank" rel="noopener" aria-label="${escapeHtml(t('Открыть фото'))} ${i+1}"><img src="${escapeHtml(src)}" alt="${escapeHtml(t('Прикреплённое фото'))}" loading="lazy"></a>`).join('')}</div>`:'';
@@ -8460,7 +8759,7 @@ function bmOpenTrustEditor(c){
  editor.classList.toggle('hidden',!visible);choices.textContent='';
  if(!visible)return;
  const status=['new','trusted','restricted'].includes(c._ruTrustStatus)?c._ruTrustStatus:'new';
- const rows=[['new','Новичок','До первого визита — одна активная запись на группу услуг.'],['trusted','Доверенный','Без первоначального ограничения.'],['restricted','Требует подтверждения','Запись по согласованию с мастером.']];
+ const rows=[['new','Новичок','До первого визита — одна активная запись на группу услуг.'],['trusted','Доверенный','Без первоначального ограничения.'],['restricted','Требует подтверждения','Одна временная бронь. Мастер должен подтвердить её в течение двух часов, но не позднее начала услуги.']];
  choices.innerHTML=rows.map(([value,label,desc])=>`<label class="bm-trust-choice"><input type="radio" name="bmTrustStatus" value="${value}" ${value===status?'checked':''}>${bmTrustShield(value,'editor',false)}<span><strong>${label}</strong><small class="muted">${desc}</small></span></label>`).join('');
 }
 $('clientForm').onsubmit=e=>{e.preventDefault();
@@ -8532,7 +8831,11 @@ function removeClient(id){if(ruMasterReadOnly()){
  }if(confirm(t('Удалить карточку клиента? Уже созданные записи останутся.'))){data.clients=data.clients.filter(x=>x.id!==id);save()}}
 function renderFinance(){
 let from=$('financeFrom').value,to=$('financeTo').value;
-let paid=data.appointments.filter(a=>a.paid&&(!from||a.date>=from)&&(!to||a.date<=to));
+let paid=data.appointments.filter(a=>
+ a.paid &&
+ !(ruMasterReadOnly() && a.status==='pending_approval') &&
+ (!from||a.date>=from)&&(!to||a.date<=to)
+);
 let expenses=data.expenses.filter(a=>(!from||a.date>=from)&&(!to||a.date<=to));
 let inc=paid.reduce((s,a)=>s+(Number(a.price)||0),0),out=expenses.reduce((s,a)=>s+(Number(a.amount)||0),0);
 $('incomeTotal').textContent=money(inc);$('expenseTotal').textContent=money(out);$('balanceTotal').textContent=money(inc-out);
@@ -8644,7 +8947,9 @@ function renderAll(){renderMasterDashboard();renderCalendar();renderClientCalend
 appDataReady=true;renderAll();
 function readSentReminders(){try{return JSON.parse(localStorage.getItem(REMINDER_SENT_KEY)||'{}')}catch(e){return {}}}
 function showMasterReminder(message,key){const toast=$('reminderToast');toast.replaceChildren();const heading=document.createElement('strong');heading.textContent='🔔 '+t('Напоминание о записи');const body=document.createElement('div');body.textContent=message;const actions=document.createElement('div');actions.className='toast-actions';const open=document.createElement('button');open.type='button';open.textContent=t('Открыть календарь');open.onclick=()=>{toast.hidden=true;const tab=document.querySelector('[data-tab="calendar"]');if(tab)tab.click()};const dismiss=document.createElement('button');dismiss.type='button';dismiss.textContent=t('Закрыть');dismiss.onclick=()=>{toast.hidden=true};actions.append(open,dismiss);toast.append(heading,body,actions);toast.hidden=false;if('Notification' in window&&Notification.permission==='granted'){try{const notification=new Notification('My Beauty Master · '+t('Напоминание о записи'),{body:message,tag:'nailora-'+key});notification.onclick=()=>{window.focus();const tab=document.querySelector('[data-tab="calendar"]');if(tab)tab.click();notification.close()}}catch(e){/* internal reminder still appears */}}}
-function checkMasterReminders(){if(activeRole!=='master'||!profiles.master)return;const prefs=getMasterReminderPrefs();if(!prefs.enabled)return;const now=new Date(),lead=Math.max(1,Number(prefs.minutes)||60)*60*1000,sent=readSentReminders();let changed=false;for(const a of data.appointments){const dt=appointmentDateTime(a);if(!dt||dt<=now)continue;const key=String(a.id||`${a.date}-${a.time}-${a.name}`)+'|'+a.date+'|'+a.time;if(sent[key])continue;const left=dt-now;if(left<=lead&&left>0){sent[key]=Date.now();changed=true;const when=formatDate(new Date(a.date+'T12:00:00'))+' в '+(a.time||'');const detail=[a.name,a.service].filter(Boolean).join(' · ');showMasterReminder(`${detail} — ${when}`,key)}}if(changed){const cutoff=Date.now()-90*24*60*60*1000;for(const k of Object.keys(sent)){if(Number(sent[k])<cutoff)delete sent[k]}try{localStorage.setItem(REMINDER_SENT_KEY,JSON.stringify(sent))}catch(e){}}}
+function checkMasterReminders(){if(activeRole!=='master'||!profiles.master)return;const prefs=getMasterReminderPrefs();if(!prefs.enabled)return;const now=new Date(),lead=Math.max(1,Number(prefs.minutes)||60)*60*1000,sent=readSentReminders();let changed=false;for(const a of data.appointments){
+ if(ruMasterReadOnly()&&a.status!=='booked')continue;
+ const dt=appointmentDateTime(a);if(!dt||dt<=now)continue;const key=String(a.id||`${a.date}-${a.time}-${a.name}`)+'|'+a.date+'|'+a.time;if(sent[key])continue;const left=dt-now;if(left<=lead&&left>0){sent[key]=Date.now();changed=true;const when=formatDate(new Date(a.date+'T12:00:00'))+' в '+(a.time||'');const detail=[a.name,a.service].filter(Boolean).join(' · ');showMasterReminder(`${detail} — ${when}`,key)}}if(changed){const cutoff=Date.now()-90*24*60*60*1000;for(const k of Object.keys(sent)){if(Number(sent[k])<cutoff)delete sent[k]}try{localStorage.setItem(REMINDER_SENT_KEY,JSON.stringify(sent))}catch(e){}}}
 setInterval(checkMasterReminders,30000);
 setInterval(()=>{
  if(activeRole==='master')renderMasterDashboard();
