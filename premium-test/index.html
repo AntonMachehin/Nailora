@@ -205,6 +205,12 @@ window.NAILORA_RU_API_BASE = 'https://beautymaster-ru.duckdns.org';
           ...(x.details === undefined ? {} : {details:x.details})
         }});
       },
+      updateMasterProfile(fields){
+        return request('POST','/v1/me/profiles',{
+          auth:true,
+          body:{...fields,action:'update_master_profile'}
+        });
+      },
       updateMe(fields){return request('PATCH','/v1/me',{body:fields,auth:true})},
       reminderPreferences(){return request('GET','/v1/me/reminders/preferences',{auth:true})},
       saveReminderPreferences(prefs){return request('PUT','/v1/me/reminders/preferences',{auth:true,body:prefs})},
@@ -1771,7 +1777,7 @@ function openScreen(screen){
  current=screen;if(screen==='master'){const a=authSession&&authRecords.get(authSession.email);state=stateFor(a?localMasterId(a):'demo-maya')}else if(screen==='client'){selectedMasterId='demo-maya';state=stateFor(selectedMasterId);lastDirectory={country:'Россия',city:'Прохладный',direction:'all'}}
  frame.srcdoc=new TextDecoder().decode(Uint8Array.from(atob(documents[screen]),c=>c.charCodeAt(0)));
 }
-window.addEventListener('message',e=>{
+window.addEventListener('message',async e=>{
  if(e.source!==frame.contentWindow||e.data?.app!=='beauty-premium')return;
  const m=e.data;
  if(m.type==='ready'){
@@ -1819,7 +1825,48 @@ window.addEventListener('message',e=>{
      const code=Object.keys(languageNames).find(k=>languageNames[k]===p.language);if(!code){reply(false,'Выбери язык.');return}updated.language=code;
      if(a.role==='master'){try{new Intl.DateTimeFormat('ru',{timeZone:p.timezoneName}).format()}catch(_){reply(false,'Некорректный часовой пояс.');return}if(!['RUB','EUR','USD','KZT','TRY','GBP','PLN','UAH','CZK','CHF'].includes(p.currency)){reply(false,'Выбери валюту.');return}updated.timezoneName=p.timezoneName;updated.currency=p.currency}
    }else{return}
-   const old=a.profile;a.profile=updated;if(!storeAuth()){a.profile=old;reply(false,'Не удалось сохранить данные на устройстве.');return}profile={...updated,email:a.email,region:a.region};accounts.set(accountKey,{...profile});if(kind==='region')rememberLanguage(updated.language);reply(true);
+   if(kind==='profile'&&a.region==='ru'&&a.role==='master'){
+      const session=authSession;
+      const owner=a.profile;
+      const fields={
+        name:updated.name,
+        phone:updated.phone,
+        country:updated.country,
+        city:updated.city,
+        area:updated.area||'',
+        address:updated.address,
+        specialty:updated.specialty||'',
+        activityDirection:updated.activityDirection||'',
+        publicPhoneConsent:updated.publicPhoneConsent===true
+      };
+
+      try{
+        const sdk=await getRuClient();
+
+        if(authSession!==session||current!=='master')return;
+
+        const saved=await sdk.updateMasterProfile(fields);
+
+        if(saved?.success!==true||
+           String(saved.profile_id)!==String(owner.profileId)||
+           saved.publicPhoneConsent!==fields.publicPhoneConsent){
+          throw new Error('PROFILE SAVE NOT CONFIRMED');
+        }
+
+        if(authSession!==session||
+           current!=='master'||
+           a.profile!==owner)return;
+
+      }catch(err){
+        console.warn('RU profile save failed:',err?.status||err?.message);
+        if(authSession===session&&current==='master'){
+          reply(false,'\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0441\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c \u043f\u0440\u043e\u0444\u0438\u043b\u044c \u043d\u0430 \u0441\u0435\u0440\u0432\u0435\u0440\u0435.');
+        }
+        return;
+      }
+    }
+
+    const old=a.profile;a.profile=updated;if(!storeAuth()){a.profile=old;reply(false,'Не удалось сохранить данные на устройстве.');return}profile={...updated,email:a.email,region:a.region};accounts.set(accountKey,{...profile});if(kind==='region')rememberLanguage(updated.language);reply(true);
  }else if(m.type==='my-city'&&current==='client'){
    send('my-city-result',{country:profile.country||'',city:profile.city||''});
  }else if(m.type==='directory-query'&&current==='client'){
