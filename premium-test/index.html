@@ -1504,7 +1504,27 @@ async function serverUnifiedLogin(email,password,role){
   }
   return {profile:{...profile}};
 }
+// PREMIUM_GLOBAL_REGISTRATION_V2
+
 async function restoreAuth(){
+
+  if(/(?:^#|&)access_token=/.test(location.hash)){
+
+    try {
+
+      const cloud=await getGlobalCloud();
+
+      await cloud.auth.getSession();
+
+    }catch(e){
+
+      console.warn(
+        'Global confirmation callback failed'
+      );
+
+    }
+  }
+
   const s=readLocal(SESSION_KEY,null),a=s&&authRecords.get(s.email);
   if(!a){
     let pending=null;try{pending=JSON.parse(sessionStorage.getItem('beautyPremiumPendingAuth_v1')||'null')}catch(_){}
@@ -1581,12 +1601,12 @@ const AuthAdapter=Object.freeze({async request(action,p={}){
  if(action==='register'){
    if(!validEmail(email)||!['client','master'].includes(p.role)||!String(p.country||'').trim())authError('invalid');
    const region=routeCountry(p.country);if(password.length<(region==='ru'?12:8))authError(region==='ru'?'password12':'password8');
-   const f=p.profile||{};if(!String(f.name||'').trim()||!String(f.city||'').trim()||!String(f.phone||'').trim()||(p.role==='master'&&(!f.address||!f.timezoneName||!f.specialty)))authError('profile');
+   const f={...(p.profile||{}),country:String(p.country||'').trim()};if(!String(f.name||'').trim()||!String(f.city||'').trim()||!String(f.phone||'').trim()||(p.role==='master'&&(!f.address||!f.timezoneName||!f.specialty)))authError('profile');
    if(region==='ru'){
      const sdk=await getRuClient();await sdk.register(email,password);
    }else{
      const cloud=await getGlobalCloud();
-     const options={data:{role:p.role,name:f.name,phone:f.phone,country:f.country,city:f.city,area:f.area||'',address:f.address||'',specialty:f.specialty||'',activity_direction:f.activityDirection||'',phone_publication_consent:p.role==='master'&&f.publicPhoneConsent===true}};
+     const options={emailRedirectTo:'https://antonmachehin.github.io/Nailora/premium-test/',data:{role:p.role,name:f.name,phone:f.phone,country:f.country,city:f.city,area:f.area||'',address:f.address||'',specialty:f.specialty||'',activity_direction:f.activityDirection||'',phone_publication_consent:p.role==='master'&&f.publicPhoneConsent===true}};
      const {data,error}=await cloud.auth.signUp({email,password,options});if(error)throw new Error(error.message==='User already registered'?'exists':'unavailable');
      if(!data?.user)authError('unavailable');
      if(data.session){globalUser=data.user;const saved=await ensureGlobalProfile(p.role,f,data.user);makeSession({email,role:p.role,region:'global',profile:saved});return {region,email,verified:true,profile:{...profile}};}
@@ -1616,7 +1636,7 @@ const AuthAdapter=Object.freeze({async request(action,p={}){
    const a=pendingAuth||(()=>{try{return JSON.parse(sessionStorage.getItem('beautyPremiumPendingAuth_v1')||'null')}catch(_){return null}})();
    if(!a||a.email!==email)authError('expired');
    if(a.region==='ru'){await (await getRuClient()).resend(email);return {region:'ru'};}
-   const cloud=await getGlobalCloud();const {error}=await cloud.auth.resend({type:'signup',email});if(error)throw new Error('unavailable');return {region:'global'};
+   const cloud=await getGlobalCloud();const {error}=await cloud.auth.resend({type:'signup',email,options:{emailRedirectTo:'https://antonmachehin.github.io/Nailora/premium-test/'}});if(error)throw new Error('unavailable');return {region:'global'};
  }
  if(action==='login')return serverUnifiedLogin(email,password,p.role);
  if(action==='reset-request'){
