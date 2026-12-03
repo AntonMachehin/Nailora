@@ -2756,23 +2756,259 @@ function ruWeeklyTransform(raw,week){
  for(let i=1;i<=7;i++){const w=ruCalendarIntervals(week[i]);if(w.length>16||w.some((v,j)=>j>0&&w[j-1].end>v.start))throw new Error('Некорректные интервалы недели.');draft.weeklyHours[i]=w;}
  return draft;
 }
+
+// PREMIUM_GLOBAL_MASTER_WORK_V1
+
+function globalWorkTransform(raw,m){
+
+  let draft;
+
+  if(m.type==='ru-master-work-save'){
+
+    draft=ruWorkDateTransform(
+      raw,m.date,m.work
+    );
+
+  }else if(m.type==='ru-master-day-off'){
+
+    draft=ruDayOffTransform(
+      raw,m.date,m.off
+    );
+
+  }else{
+
+    throw new Error(
+      'Этот режим графика пока недоступен.'
+    );
+  }
+
+  return {
+    ...raw,
+    daysOff:draft.daysOff,
+    availabilityByDate:draft.availabilityByDate
+  };
+}
+
+async function globalMasterWorkChange(m){
+
+  if(!globalMasterContext())return;
+
+  const active=globalMasterGuard();
+
+  const type=m.type==='ru-master-weekly-save'
+    ?'ru-master-weekly-result'
+    :m.type==='ru-master-work-save'
+    ?'ru-master-work-result'
+    :'ru-master-day-off-result';
+
+  const reply=(ok,text,extra={})=>{
+
+    if(active())send(type,{
+      ok,text,...extra
+    });
+  };
+
+  if(m.type==='ru-master-weekly-save'){
+
+    reply(false,
+      'Постоянный недельный график Global пока недоступен. Настройте отдельные даты.'
+    );
+
+    return;
+  }
+
+  if(ruMasterCalendarWrite){
+
+    reply(false,'Дождитесь сохранения.');
+    return;
+  }
+
+  if(typeof m.expected!=='string'||
+     m.expected.length>1000000){
+
+    reply(false,'Некорректная версия графика.');
+    return;
+  }
+
+  const job={};
+
+  ruMasterCalendarWrite=job;
+  ruMasterCalendarJob=null;
+
+  let submitted=false;
+
+  try{
+
+    const connection=
+      await globalMasterConnection();
+
+    if(!active())return;
+
+    const {cloud,id}=connection;
+
+    const row=
+      await globalMasterReadSchedule(connection);
+
+    if(!active())return;
+
+    if(ruDayOffSignature(row.raw)!==m.expected){
+
+      throw new Error(
+        'График изменился на сервере. Обновите данные.'
+      );
+    }
+
+    const updated=globalWorkTransform(
+      row.raw,m
+    );
+
+    const expected=ruDayOffSignature(updated);
+
+    const catalogBefore=ruCatalogSignature(
+      row.raw.services??[],
+      row.raw.serviceGroups??[]
+    );
+
+    assertGlobalCatalogPreserved(
+      updated,catalogBefore
+    );
+
+    if(!/^[A-Z]{3}$/.test(updated.currency||'')){
+
+      throw new Error(
+        'Не указана валюта мастера.'
+      );
+    }
+
+    if(expected!==m.expected){
+
+      let result;
+
+      const previous=Date.parse(row.updatedAt);
+
+      if(row.exists&&!Number.isFinite(previous))
+        throw new Error('Некорректная версия расписания.');
+
+      const updatedAt=new Date(
+        Math.max(
+          Date.now(),
+          Number.isFinite(previous)?previous+1:0
+        )
+      ).toISOString();
+
+      if(!active())return;
+
+      submitted=true;
+
+      if(row.exists){
+
+        result=await cloud
+          .from('nailora_master_schedule')
+          .update({
+            schedule_data:updated,
+            updated_at:updatedAt
+          })
+          .eq('master_id',id)
+          .eq('updated_at',row.updatedAt)
+          .select('master_id');
+
+      }else{
+
+        result=await cloud
+          .from('nailora_master_schedule')
+          .upsert({
+            master_id:id,
+            schedule_data:updated,
+            updated_at:updatedAt
+          },{
+            onConflict:'master_id',
+            ignoreDuplicates:true
+          })
+          .select('master_id');
+      }
+
+      if(!active())return;
+
+      if(result.error)throw result.error;
+
+      if(result.data?.length!==1||
+         result.data[0].master_id!==id){
+
+        throw new Error(
+          'График изменился. Повторите после обновления.'
+        );
+      }
+    }
+
+    if(!active())return;
+
+    const data=await globalMasterSnapshot(
+      connection
+    );
+
+    if(!active())return;
+
+    if(ruDayOffSignature(data.schedule)!==expected){
+
+      throw new Error(
+        'Повторное чтение не подтвердило график.'
+      );
+    }
+
+    if(data.catalogSignature!==catalogBefore){
+
+      throw new Error(
+        'Каталог изменился во время сохранения. Обновите данные.'
+      );
+    }
+
+    reply(
+      true,
+      m.type==='ru-master-work-save'
+        ?'График дня сохранён в Supabase.'
+        :m.off
+        ?'Выходной сохранён.'
+        :'Выходной снят.',
+      {data}
+    );
+
+  }catch(e){
+
+    reply(
+      false,
+      (submitted
+        ?'Проверьте актуальный график перед повтором. '
+        :'')+
+      String(e.message||'Ошибка сохранения.')
+    );
+
+  }finally{
+
+    if(ruMasterCalendarWrite===job)
+      ruMasterCalendarWrite=null;
+
+    if(active())void loadGlobalMasterCalendar();
+  }
+}
+
+function assertGlobalCatalogPreserved(raw,expected){
+
+  if(ruCatalogSignature(
+    raw.services??[],
+    raw.serviceGroups??[]
+  )!==expected){
+
+    throw new Error(
+      'Недопустимое изменение каталога.'
+    );
+  }
+}
+
+
 async function ruMasterDayOff(m){
 
-    if(globalMasterContext()){
-
-      const type=m.type==='ru-master-weekly-save'
-        ?'ru-master-weekly-result'
-        :m.type==='ru-master-work-save'
-        ?'ru-master-work-result'
-        :'ru-master-day-off-result';
-
-      send(type,{
-        ok:false,
-        text:'Сохранение международного графика пока не подключено.'
-      });
-
-      return;
-    }
+  if(globalMasterContext())
+    return globalMasterWorkChange(m);
 
  if(!masterCustomContext())return;
  const isWeekly=m.type==='ru-master-weekly-save',isWork=m.type==='ru-master-work-save',active=masterCustomGuard(),reply=(ok,text,extra={})=>{if(active())send(isWeekly?'ru-master-weekly-result':isWork?'ru-master-work-result':'ru-master-day-off-result',{ok,text,...extra});};
