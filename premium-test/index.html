@@ -178,26 +178,40 @@ window.NAILORA_RU_API_BASE = 'https://beautymaster-ru.duckdns.org';
       },
       async logout(){try{if(bearer)await request('POST','/v1/auth/logout',{auth:true});}finally{clearSession()}},
       me(opts){return request('GET','/v1/me',{auth:true,query:opts?.include_master?'?include_master=1':''})},
-      async uploadAvatar(blob){
+      async uploadAvatar(blob,role='client'){
+        if(!['client','master'].includes(role))
+          throw new Error('Invalid avatar role');
         assertRu();
         if(!hasSession())throw new Error('RU authentication required');
-        if(!(blob instanceof Blob)||blob.type!=='image/jpeg'||blob.size<1||blob.size>2*1024*1024)throw new Error('Некорректная фотография или превышен размер 2 МБ');
+        if(!(blob instanceof Blob)||blob.type!=='image/jpeg'||blob.size<1||blob.size>2*1024*1024)
+          throw new Error('Invalid JPEG image or size exceeds 2 MB');
         const controller=new AbortController();
         const timer=setTimeout(()=>controller.abort(),15000);
         try{
-          const resp=await fetcher(base+'/v1/me/avatar',{
+          const resp=await fetcher(base+'/v1/me/avatar?role='+encodeURIComponent(role),{
             method:'POST',
             headers:{'Accept':'application/json','Content-Type':'image/jpeg','Authorization':'Bearer '+bearer},
             body:blob,credentials:'omit',redirect:'error',mode:'cors',cache:'no-store',signal:controller.signal
           });
           const ct=(resp.headers&&resp.headers.get&&resp.headers.get('content-type'))||'';
-          if(!ct.toLowerCase().includes('application/json'))throw new Error('RU API returned non-JSON response');
+          if(!ct.toLowerCase().includes('application/json'))
+            throw new Error('RU API returned non-JSON response');
           const body=await resp.json();
-          if(!resp.ok){const e=new Error(typeof body?.error==='string'?body.error:'RU API error ('+resp.status+')');e.status=resp.status;throw e;}
+          if(!resp.ok){
+            const e=new Error(typeof body?.error==='string'?body.error:'RU API error ('+resp.status+')');
+            e.status=resp.status;
+            throw e;
+          }
           return body;
         }finally{clearTimeout(timer);}
       },
-      removeAvatar(){return request('POST','/v1/me/avatar/remove',{auth:true})},
+      removeAvatar(role='client'){
+        if(!['client','master'].includes(role))
+          throw new Error('Invalid avatar role');
+        return request('POST','/v1/me/avatar/remove',{
+          auth:true,query:'?role='+encodeURIComponent(role)
+        });
+      },
       createProfile(x){
         if (!x || !['client','master'].includes(x.role) || typeof x.name !== 'string' || !x.name.trim()) throw new Error('Некорректные данные профиля');
         return request('POST','/v1/me/profiles',{auth:true,body:{
@@ -1783,6 +1797,35 @@ function openScreen(screen){
  current=screen;if(screen==='master'){const a=authSession&&authRecords.get(authSession.email);state=stateFor(a?localMasterId(a):'demo-maya')}else if(screen==='client'){selectedMasterId='demo-maya';state=stateFor(selectedMasterId);lastDirectory={country:'Россия',city:'Прохладный',direction:'all'}}
  frame.srcdoc=new TextDecoder().decode(Uint8Array.from(atob(documents[screen]),c=>c.charCodeAt(0)));
 }
+async function uploadRuProfileAvatar(sdk,payload,role){
+  if(!Object.hasOwn(payload,'avatar'))return '';
+
+  const prefix='data:image/jpeg;base64,';
+
+  if(typeof payload.avatar!=='string'||
+     !payload.avatar.startsWith(prefix)||
+     payload.avatar.length>500000)
+    throw new Error('Invalid avatar data');
+
+  const bytes=Uint8Array.from(
+    atob(payload.avatar.slice(prefix.length)),
+    c=>c.charCodeAt(0)
+  );
+
+  const blob=new Blob([bytes],{type:'image/jpeg'});
+  const saved=await sdk.uploadAvatar(blob,role);
+
+  if(saved?.success!==true)
+    throw new Error('Avatar upload not confirmed');
+
+  const avatarUrl=String(saved?.avatar_url||'');
+
+  if(!avatarUrl)
+    throw new Error('Server returned no avatar URL');
+
+  return avatarUrl;
+}
+
 window.addEventListener('message',async e=>{
  if(e.source!==frame.contentWindow||e.data?.app!=='beauty-premium')return;
  const m=e.data;
@@ -1853,6 +1896,17 @@ window.addEventListener('message',async e=>{
         if(!owner.profileId)
           throw new Error('CLIENT PROFILE ID MISSING');
 
+        const uploadedAvatar=await uploadRuProfileAvatar(sdk,p,'client');
+
+        if(authSession!==session||
+           current!=='client'||
+           a.profile!==owner)return;
+
+        if(uploadedAvatar){
+          updated.avatar=uploadedAvatar;
+          updated.avatarUrl=uploadedAvatar;
+        }
+
         const saved=await sdk.updateClientProfile(fields);
 
         if(saved?.success!==true||
@@ -1896,7 +1950,23 @@ window.addEventListener('message',async e=>{
       try{
         const sdk=await getRuClient();
 
-        if(authSession!==session||current!=='master')return;
+        if(authSession!==session||
+           current!=='master'||
+           a.profile!==owner)return;
+
+        if(!owner.profileId)
+          throw new Error('MASTER PROFILE ID MISSING');
+
+        const uploadedAvatar=await uploadRuProfileAvatar(sdk,p,'master');
+
+        if(authSession!==session||
+           current!=='master'||
+           a.profile!==owner)return;
+
+        if(uploadedAvatar){
+          updated.avatar=uploadedAvatar;
+          updated.avatarUrl=uploadedAvatar;
+        }
 
         const saved=await sdk.updateMasterProfile(fields);
 
