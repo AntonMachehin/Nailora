@@ -1440,7 +1440,28 @@ async function ensureGlobalProfile(role,p,user){
     ...(role==='master'?{activity_direction:p.activityDirection||'',phone_publication_consent:p.publicPhoneConsent===true}:{}),
     timezone_name:Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC',avatar_url:null,
     ...(role==='client'?{favorite_masters:[]}:{}),updated_at:new Date().toISOString()};
-  const {data,error}=await globalCloud.from(table).upsert(row,{onConflict:'auth_user_id'}).select('*');
+  const {data,error}=await globalCloud.from(table)
+    .upsert(row,{
+      onConflict:'auth_user_id',
+      ignoreDuplicates:true
+    }).select('*');
+
+  if(!error&&Array.isArray(data)&&data.length===0){
+
+    const existing=await globalCloud.from(table)
+      .select('*')
+      .eq('auth_user_id',user.id)
+      .maybeSingle();
+
+    if(existing.error)throw existing.error;
+
+    if(!existing.data?.id)
+      throw new Error('profile');
+
+    return cloudProfileFromRow(
+      role,existing.data,user
+    );
+  }
   if(error)throw error;const saved=Array.isArray(data)?data[0]:data;if(!saved?.id)throw new Error('profile');
   return cloudProfileFromRow(role,saved,user);
 }
@@ -1504,24 +1525,147 @@ async function serverUnifiedLogin(email,password,role){
   }
   return {profile:{...profile}};
 }
+
 // PREMIUM_GLOBAL_REGISTRATION_V2
+// PREMIUM_GLOBAL_AUTO_LOGIN_V3
+
+async function restoreGlobalSignup(callback){
+
+  const cloud=await getGlobalCloud();
+
+  const {data,error}=await cloud.auth.getSession();
+
+  if(error||!data?.session)
+    throw new Error('credentials');
+
+  if(data.session.access_token!==callback.get('access_token'))
+    throw new Error('credentials');
+
+  const verified=await cloud.auth.getUser();
+
+  const user=verified.data?.user;
+
+  if(verified.error||
+     !user?.id||
+     !user.email||
+     !user.email_confirmed_at||
+     user.id!==data.session.user.id){
+
+    throw new Error('credentials');
+  }
+
+  const meta=user.user_metadata||{};
+
+  const role=meta.role;
+
+  if(!['client','master'].includes(role))
+    throw new Error('profile');
+
+  const email=emailKey(user.email);
+
+  const country=String(meta.country||'').trim();
+
+  if(!country||routeCountry(country)!=='global')
+    throw new Error('profile');
+
+  const table=role==='master'?'masters':'clients';
+
+  const existing=await cloud.from(table)
+    .select('*')
+    .eq('auth_user_id',user.id)
+    .maybeSingle();
+
+  if(existing.error)throw existing.error;
+
+  let saved;
+
+  if(existing.data?.id){
+
+    saved=cloudProfileFromRow(
+      role,existing.data,user
+    );
+
+  }else{
+
+    const candidate={
+      email,
+      name:meta.name||'',
+      phone:meta.phone||'',
+      country,
+      city:meta.city||'',
+      area:meta.area||'',
+      address:meta.address||'',
+      specialty:meta.specialty||'',
+      activityDirection:meta.activity_direction||'',
+      publicPhoneConsent:
+        meta.phone_publication_consent===true
+    };
+
+    if(!candidate.name||!candidate.city)
+      throw new Error('profile');
+
+    if(role==='master'&&
+      (!candidate.address||!candidate.specialty))
+      throw new Error('profile');
+
+    saved=await ensureGlobalProfile(
+      role,candidate,user
+    );
+  }
+
+  if(!saved.country||
+     routeCountry(saved.country)!=='global'){
+
+    throw new Error('profile');
+  }
+
+  globalUser=user;
+
+  pendingAuth=null;
+
+  try{
+    sessionStorage.removeItem(
+      'beautyPremiumPendingAuth_v1'
+    );
+  }catch(_){}
+
+  makeSession({
+    email,
+    role,
+    region:'global',
+    profile:saved
+  });
+
+  if(palettes.has(saved.palette))
+    palette=saved.palette;
+
+  openScreen(role);
+
+  return true;
+}
 
 async function restoreAuth(){
 
-  if(/(?:^#|&)access_token=/.test(location.hash)){
+  const callback=new URLSearchParams(
+    location.hash.replace(/^#/,'')
+  );
 
-    try {
+  if(callback.get('type')==='signup'&&
+     callback.has('access_token')&&
+     !callback.has('error')){
 
-      const cloud=await getGlobalCloud();
+    try{
 
-      await cloud.auth.getSession();
+      return await restoreGlobalSignup(callback);
 
     }catch(e){
 
       console.warn(
-        'Global confirmation callback failed'
+        'Global signup automatic login failed:',
+        e.code||e.message
       );
 
+      return false;
     }
   }
 
