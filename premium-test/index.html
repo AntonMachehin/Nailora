@@ -922,7 +922,8 @@ function mapGlobalClientBooking(a){
       typeof x==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(x)
     ).slice(0,3):[],
     status:a.status==='pending_approval'?'pending':'booked',
-    global:true,editable:false,cancelable:false
+    global:true,editable:false,startTimeMs:startMs,
+    cancelable:a.paid===false&&startMs>Date.now()
   };
 }
 
@@ -971,6 +972,52 @@ function refreshGlobalClientBookings(){
 }
 setInterval(refreshGlobalClientBookings,30000);
 document.addEventListener('visibilitychange',refreshGlobalClientBookings);
+
+// PREMIUM_GLOBAL_BOOKING_CANCEL_V1
+async function cancelGlobalClientBooking(id){
+  const session=authSession,owner=accountKey;
+  const active=()=>current==='client'&&session?.region==='global'&&
+    authSession===session&&accountKey===owner&&clientAuthorized();
+  const reply=(ok,text)=>{if(active())send('booking-result',{ok,text});};
+  if(!active()||globalBookingBusy)return;
+  id=String(id||'');
+  const row=globalConfirmedRows().find(a=>a.id===id);
+  if(!row||row.cancelable!==true||!(row.startTimeMs>Date.now())){
+    reply(false,'Запись недоступна для отмены.');
+    void loadGlobalClientBookings(true);
+    return;
+  }
+  globalBookingBusy=true;
+  ++globalBookingsSequence;
+  try{
+    const cloud=await getGlobalCloud();
+    if(!active())return;
+    const user=await cloud.auth.getUser();
+    if(!active())return;
+    if(user.error||!user.data?.user?.email_confirmed_at||
+       emailKey(user.data.user.email)!==session.email)
+      throw Object.assign(new Error('Session expired'),{code:'42501'});
+    const result=await cloud.rpc('premium_global_booking_cancel_v1',{p_booking_id:id});
+    if(!active())return;
+    if(result.error)throw result.error;
+    const a=result.data;
+    if(!a||a.id!==id||a.status!=='cancelled')throw new Error('Cancellation not confirmed');
+    globalConfirmedBookings=globalConfirmedRows().filter(x=>x.id!==id);
+    ++globalBookingsSequence;
+    send('global-bookings-result',{status:'ready',rows:globalConfirmedRows()});
+    reply(true,'Запись отменена.');
+    send('ru-availability-refresh',{masterId:row.masterId,date:row.date});
+  }catch(e){
+    if(!active())return;
+    console.warn('Global cancellation:',e?.code||'unconfirmed');
+    reply(false,e?.code==='22023'?'Запись уже началась, оплачена или недоступна для отмены.':
+      e?.code==='42501'?'Запись недоступна. Проверьте аккаунт.':
+      'Подтверждение отмены не получено. Проверяем список записей.');
+  }finally{
+    globalBookingBusy=false;
+    if(active())void loadGlobalClientBookings(true);
+  }
+}
 
 async function submitGlobalBooking(b){
   if(globalBookingBusy)return;
@@ -1058,7 +1105,8 @@ async function submitGlobalBooking(b){
       name:service.name,date,start,end:to.time,
       endTimeMs:Date.parse(a.endTime),price:Number(a.price),
       currency:selection.currency,note,photos:photos.slice(),
-      status:'booked',editable:false,cancelable:false
+      status:'booked',editable:false,startTimeMs:Date.parse(a.startTime),
+      cancelable:Date.parse(a.startTime)>Date.now()
     };
     if(globalConfirmedSession!==authSession){
       globalConfirmedSession=authSession;globalConfirmedBookings=[];
@@ -4627,7 +4675,7 @@ void openGlobalSchedulePreview(id);
     void handleRuBookingEdit(m,true);
   }else if(m.type==='booking-cancel'&&current==='client'){
     if(authSession?.region==='global'){
-      send('booking-result',{ok:false,text:'Отмена международной записи пока не подключена.'});
+      void cancelGlobalClientBooking(m.id);
       return;
     }
     if(authSession?.region==='ru'){
