@@ -865,7 +865,7 @@ async function globalAvailabilityPreview(m){
       dayOff:data.dayOff,
       intervals:data.intervals,
       slots,
-      customStarts:[]
+      customStarts:globalCustomStarts(data)
     });
 
   }catch(e){
@@ -1178,6 +1178,56 @@ async function handleGlobalBookingEdit(m,save){
   }finally{globalBookingBusy=false;}
 }
 
+
+// PREMIUM_GLOBAL_NEW_CUSTOM_V1
+function globalCustomStarts(data){
+  if(!data||typeof data.dayOff!=='boolean'||!Array.isArray(data.customStarts)||data.customStarts.some(t=>typeof t!=='string'||!/^(?:[01]\d|2[0-3]):(?:00|30)$/.test(t)))
+    throw new Error('Некорректные интервалы индивидуальных услуг.');
+  return data.dayOff?[]:[...new Set(data.customStarts)].sort();
+}
+let globalNewCustomIntent=null;
+async function submitGlobalNewCustom(b,selection,active,reply,id,date,start){
+  if(globalBookingBusy)return;
+  const description=typeof b.note==='string'?b.note.trim():'';
+  let photos;
+  try{photos=validateGlobalCustomPhotos(b.photos);}catch(e){reply(false,e.message);return;}
+  if(!active()||!description||description.length>500||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^([01]\d|2[0-3]):(00|30)$/.test(start)||!/^[A-Z]{3}$/.test(selection.currency)){
+    reply(false,'Проверьте дату, время и описание услуги (до 500 символов).');return;
+  }
+  globalBookingBusy=true;
+  try{
+    const cloud=await getGlobalCloud();if(!active())return;
+    const user=await cloud.auth.getUser();if(!active())return;
+    if(user.error||!user.data?.user?.email_confirmed_at||emailKey(user.data.user.email)!==selection.session.email)
+      throw Object.assign(new Error('Session expired'),{code:'42501'});
+    const signature=JSON.stringify([user.data.user.id,id,date,start,selection.zone,description,photos]);
+    if(globalNewCustomIntent?.session!==selection.session||globalNewCustomIntent?.signature!==signature){
+      const availability=await cloud.rpc('premium_global_availability_v1',{p_master_id:id,p_date:date,p_include_slots:true});
+      if(!active())return;if(availability.error)throw availability.error;
+      if(availability.data?.timezoneName!==selection.zone||!globalCustomStarts(availability.data).includes(start))
+        throw Object.assign(new Error('Unavailable'),{code:'23P01'});
+      globalNewCustomIntent={session:selection.session,signature,id:crypto.randomUUID()};
+    }
+    const requestId=globalNewCustomIntent.id;
+    const result=await cloud.rpc('premium_global_custom_request_create_v1',{
+      p_request_id:requestId,p_master_id:id,p_date:date,p_start:start,p_description:description,p_original_booking_id:null,p_photos:photos
+    });
+    if(!active())return;
+    if(result.error)throw result.error;
+    if(result.data?.id!==requestId||!['requested','offered'].includes(result.data?.status))throw new Error('Custom request not confirmed');
+    globalNewCustomIntent=null;
+    reply(true,'Заявка отправлена мастеру.');
+    void loadRuCustomRequests();
+    send('ru-availability-refresh',{masterId:id,date});
+  }catch(e){
+    if(!active())return;
+    const errors={'23P01':'Это время уже недоступно. Выберите другое.','PBT01':'У вас уже есть активная индивидуальная заявка к этому мастеру.','22023':'Условия заявки изменились. Проверьте данные.','42501':'Сеанс недействителен. Войдите заново.','P0002':'Мастер недоступен.','23505':'Запрос уже использован. Проверьте список заявок.'};
+    reply(false,errors[e?.code]||'Не удалось подтвердить заявку. Повторите отправку с теми же данными.');
+    if(e?.code==='23P01'){globalNewCustomIntent=null;send('ru-availability-refresh',{masterId:id,date});}
+    if(['PBT01','23505'].includes(e?.code))void loadRuCustomRequests();
+  }finally{globalBookingBusy=false;}
+}
+
 async function submitGlobalBooking(b){
   if(globalBookingBusy)return;
   const selection=globalAvailabilitySelection;
@@ -1199,6 +1249,7 @@ async function submitGlobalBooking(b){
     send('booking-result',{ok:false,text:'Откройте расписание мастера заново.'});
     return;
   }
+  if(serviceId==='__custom_service__'){await submitGlobalNewCustom(b,selection,active,reply,id,date,start);return;}
   const service=selection.services.find(s=>s.id===serviceId);
   const note=typeof b.note==='string'?b.note.trim():'';
   const photos=b.photos===undefined?[]:b.photos;
@@ -1396,7 +1447,7 @@ async function openGlobalSchedulePreview(id){
         workDates:{},
         occupied:[],
         bookings:globalConfirmedRows(),
-        customEnabled:false,
+        customEnabled:/^[A-Z]{3}$/.test(mapped.currency),
         serverCalendar:true,
         globalBookingEnabled:/^[A-Z]{3}$/.test(mapped.currency),
         timezoneName:zone,
