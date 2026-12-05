@@ -1,6 +1,6 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light"><title>Найди своего бьюти мастера — Premium</title>
-<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#eee5df}body{box-sizing:border-box;height:100dvh;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}#app{display:block;width:100%;height:100%;border:0;background:#eee5df}noscript{display:block;padding:2rem;font:16px system-ui}</style><script>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light"><meta name="theme-color" content="#eee5df"><title>Найди своего бьюти мастера — Premium</title>
+<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#eee5df}body{box-sizing:border-box;height:100dvh;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}#app{display:block;width:100%;height:100%;border:0;background:#eee5df}noscript{display:block;padding:2rem;font:16px system-ui}html.premium-holiday-shell,html.premium-holiday-shell body,html.premium-holiday-shell #app{background:#201824}html.premium-holiday-shell{color-scheme:dark}</style><script>
 window.NAILORA_RU_API_BASE = 'https://beautymaster-ru.duckdns.org';
 
 // PREMIUM_RU_RECOVERY_V1
@@ -510,7 +510,14 @@ const frame=document.getElementById('app');
 const palettes=new Set(['premium','flower','lavender','mist','mint','nude','holiday']);
 // PREMIUM_HOLIDAY_V1: device-local explicit opt-in; no server data.
 let holidayEnabled=false;try{holidayEnabled=localStorage.getItem('beautyPremiumHoliday_v1')==='1'}catch(_){}
-function rememberHoliday(on){holidayEnabled=on===true;try{if(holidayEnabled)localStorage.setItem('beautyPremiumHoliday_v1','1');else localStorage.removeItem('beautyPremiumHoliday_v1')}catch(_){}}
+// PREMIUM_HOLIDAY_SAFE_AREA_V1: sync only the outer shell and browser chrome.
+function syncHolidayShell(){
+ const color=holidayEnabled?'#201824':'#eee5df';
+ document.documentElement.classList.toggle('premium-holiday-shell',holidayEnabled);
+ document.querySelector('meta[name="theme-color"]').setAttribute('content',color);
+}
+function rememberHoliday(on){holidayEnabled=on===true;try{if(holidayEnabled)localStorage.setItem('beautyPremiumHoliday_v1','1');else localStorage.removeItem('beautyPremiumHoliday_v1')}catch(_){}syncHolidayShell();}
+syncHolidayShell();
 let current='welcome',palette='premium',profile={},accountKey='';
 const languageNames={"ru": "Русский", "en": "English", "de": "Deutsch", "es": "Español", "fr": "Français", "it": "Italiano", "pt": "Português", "tr": "Türkçe", "uk": "Українська"};
 let language='ru';try{const saved=localStorage.getItem('beautyPremiumPreviewLanguage');if(Object.hasOwn(languageNames,saved))language=saved;}catch(_){}
