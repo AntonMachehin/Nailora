@@ -3965,6 +3965,7 @@ async function globalMasterCreateFromGap(m){
     const name=String(m.name||'').trim();
     const phone=String(m.phone||'').trim();
     const notes=String(m.notes||'').trim();
+    const clientId=String(m.client_id||'').trim();
     const requestId=String(m.request_id||'');
 
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||
@@ -3975,8 +3976,14 @@ async function globalMasterCreateFromGap(m){
        !/^[0-9a-f-]{36}$/i.test(requestId))
       throw new Error('Проверьте дату, время и данные клиента.');
 
-    if(String(m.client_id||'').trim())
-      throw new Error('Выберите клиента заново или введите его данные вручную.');
+    if(clientId){
+      if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(clientId)||
+         !data.manualClientsReady||!Array.isArray(data.manualClients))
+        throw new Error('Не удалось подтвердить карточку клиента. Обновите список.');
+      const card=data.manualClients.find(c=>c.serverId===clientId);
+      if(!card||card.name.trim()!==name||card.phone.trim()!==phone)
+        throw new Error('Карточка клиента изменилась. Обновите список.');
+    }
 
     if(!Array.isArray(m.services)||m.services.length>20||
        new Set(m.services).size!==m.services.length||
@@ -4029,7 +4036,7 @@ async function globalMasterCreateFromGap(m){
       throw new Error('Это время уже занято.');
 
     submitted=true;
-    const result=await connection.cloud.rpc('premium_global_master_booking_create_v1',{
+    const result=await connection.cloud.rpc('premium_global_master_booking_create_v2',{
       p_request_id:requestId,
       p_date:date,
       p_start:time,
@@ -4040,14 +4047,16 @@ async function globalMasterCreateFromGap(m){
       p_client_name:name,
       p_client_phone:phone,
       p_note:notes,
-      p_timezone:data.zone
+      p_timezone:data.zone,
+      p_master_client_id:clientId||null
     });
     if(!active())return;
     if(result.error){
       const messages={
         '23P01':'Это время занято, заблокировано или не помещается в рабочий график.',
         '22023':'Проверьте дату, время, услуги и данные клиента.',
-        '42501':'Сеанс истёк или профиль мастера недоступен. Войдите заново.',
+        '42501':'Карточка клиента недоступна или сеанс истёк. Обновите список или войдите заново.',
+        '40001':'Карточка клиента изменилась. Обновите список.',
         'P0002':'Услуга больше недоступна в каталоге.',
         '23505':'Идентификатор записи уже использован. Обновите календарь.'
       };
@@ -4055,12 +4064,15 @@ async function globalMasterCreateFromGap(m){
     }
 
     const savedResult=result.data;
+    const savedClientId=String(savedResult?.masterClientId||'');
     if(!savedResult||savedResult.id!==requestId||savedResult.status!=='booked'||
        savedResult.paid!==false||savedResult.localDate!==date||savedResult.localTime!==time||
        savedResult.endLocalTime!==ruCalendarHH(end)||
        Number(savedResult.durationMinutes)!==duration||Number(savedResult.price)!==price||
        savedResult.serviceName!==service||savedResult.clientName!==name||
-       String(savedResult.clientPhone||'')!==phone)
+       String(savedResult.clientPhone||'')!==phone||
+       !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(savedClientId)||
+       (clientId&&savedClientId!==clientId))
       throw new Error('Сервер вернул неполные данные записи.');
 
     const fresh=await globalMasterSnapshot(connection);
@@ -4069,7 +4081,7 @@ async function globalMasterCreateFromGap(m){
     if(!saved||saved.status!=='booked'||saved.paid||saved.date!==date||
        saved.start!==time||saved.end!==ruCalendarHH(end)||saved.price!==price||
        saved.service!==service||saved.name!==name||saved.phone!==phone||
-       saved.notes!==notes||saved.clientKey!==''||saved.photos.length!==0||!saved.photosSafe)
+       saved.notes!==notes||saved.clientKey!==savedClientId||saved.photos.length!==0||!saved.photosSafe)
       throw new Error('Повторное чтение из Supabase не подтвердило все данные записи.');
 
     reply(true,'Запись сохранена в Supabase.',{data:fresh,date:saved.date});
