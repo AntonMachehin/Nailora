@@ -1,0 +1,16 @@
+{
+  "id": "/Nailora/premium-test/",
+  "name": "Найди своего бьюти мастера · Premium",
+  "short_name": "Premium",
+  "lang": "ru",
+  "start_url": "/Nailora/premium-test/",
+  "scope": "/Nailora/premium-test/",
+  "display": "standalone",
+  "background_color": "#eee5df",
+  "theme_color": "#eee5df",
+  "icons": [
+    {"src":"/Nailora/icons/my-beauty-v2-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+    {"src":"/Nailora/icons/my-beauty-v2-512.png","sizes":"512x512","type":"image/png","purpose":"any"},
+    {"src":"/Nailora/icons/my-beauty-v2-maskable-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
+  ]
+}
