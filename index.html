@@ -6871,7 +6871,9 @@ function renderCalendarInsights(rangeStart,rangeLength){
    !(ruMasterReadOnly() && a.status==='pending_approval')
  );
  const bookedDays=new Set(appointments.map(a=>a.date)).size;
- box.innerHTML=`<div class="calendar-insight"><span class="calendar-insight-icon">✦</span><span><strong>${appointments.length}</strong><small> ${escapeHtml(t('записей за период'))}</small></span></div><div class="calendar-insight"><span class="calendar-insight-icon">▦</span><span><strong>${bookedDays}</strong><small> ${escapeHtml(t('дней с записями'))}</small></span></div>`;
+ const daysOff=dates.filter(ds=>isDayOff(ds)).length;
+ const paid=appointments.filter(a=>a.paid===true||a.paid==='true').length;
+ box.innerHTML=`<div class="calendar-insight"><span class="calendar-insight-icon">✦</span><span><strong>${appointments.length}</strong><small> ${escapeHtml(t('записей за период'))}</small></span></div><div class="calendar-insight"><span class="calendar-insight-icon">▦</span><span><strong>${bookedDays}</strong><small> ${escapeHtml(t('дней с записями'))}</small></span></div><div class="calendar-insight"><span class="calendar-insight-icon">☾</span><span><strong>${daysOff}</strong><small> ${escapeHtml(t('выходных'))}</small></span></div><div class="calendar-insight"><span class="calendar-insight-icon">✓</span><span><strong>${paid}</strong><small> ${escapeHtml(t('оплаченных записей'))}</small></span></div>`;
 }
 
 function normalizePlace(value){return String(value||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').toLocaleLowerCase()}
