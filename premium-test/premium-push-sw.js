@@ -10,7 +10,7 @@ self.addEventListener('push',event=>{
  const body=String(p.body||'Новое уведомление в Premium.').slice(0,500);
  event.waitUntil(self.registration.showNotification(title,{
   body,
-  icon:new URL('my-beauty-rose-192.png',premiumHome).href,
+  icon:new URL('my-beauty-rose-192.png?icon=festive-1',premiumHome).href,
   tag:String(p.tag||'').slice(0,100),
   data:{url:premiumHome}
  }));
