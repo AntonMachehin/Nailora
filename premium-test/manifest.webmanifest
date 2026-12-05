@@ -1,7 +1,7 @@
 {
   "id": "/Nailora/premium-test/",
-  "name": "Найди своего бьюти мастера · Premium",
-  "short_name": "Premium",
+  "name": "My beauty",
+  "short_name": "My beauty",
   "lang": "ru",
   "start_url": "/Nailora/premium-test/",
   "scope": "/Nailora/premium-test/",
@@ -9,8 +9,23 @@
   "background_color": "#eee5df",
   "theme_color": "#eee5df",
   "icons": [
-    {"src":"/Nailora/icons/my-beauty-v2-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
-    {"src":"/Nailora/icons/my-beauty-v2-512.png","sizes":"512x512","type":"image/png","purpose":"any"},
-    {"src":"/Nailora/icons/my-beauty-v2-maskable-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
+    {
+      "src": "/Nailora/premium-test/my-beauty-rose-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/Nailora/premium-test/my-beauty-rose-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/Nailora/premium-test/my-beauty-rose-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }
