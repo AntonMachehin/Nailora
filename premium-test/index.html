@@ -474,7 +474,7 @@ let premiumRuRecoveryToken='';
       // RU Push transport: follows existing in-memory Bearer session.
       pushConfig(){return request('GET','/v1/push/config')},
       pushDeviceStatus(endpoint){return request('POST','/v1/push/device-status',{auth:true,body:{endpoint}})},
-      pushSubscribe(subscription){return request('POST','/v1/push/subscribe',{auth:true,body:{subscription}})},
+      pushSubscribe(subscription){return request('POST','/v1/push/subscribe',{auth:true,body:{subscription,application:'premium'}})},
       pushUnsubscribe(endpoint){return request('POST','/v1/push/unsubscribe',{auth:true,body:{endpoint}})},
       pushTest(){return request('POST','/v1/push/test',{auth:true})}
     });
@@ -5571,7 +5571,7 @@ async function premiumPushAdapter(ctx){
   key:async()=>premiumPushKey(PREMIUM_PUSH_GLOBAL_KEY),
   owns:async ep=>{const r=await cloud.from('nailora_push_subscriptions').select('endpoint').eq('endpoint',ep).eq('auth_user_id',u.id).maybeSingle();
     if(r.error)throw Error('Не удалось проверить подписку.');return r.data?.endpoint===ep;},
-  save:sub=>call({action:'subscribe',subscription:sub.toJSON(),user_agent:navigator.userAgent.slice(0,500)}),
+  save:sub=>call({action:'subscribe',subscription:sub.toJSON(),user_agent:('MyBeautyPremium/1 '+navigator.userAgent).slice(0,500)}),
   remove:ep=>call({action:'unsubscribe',endpoint:ep})
  };
 }
@@ -5600,6 +5600,7 @@ async function premiumPushStop(ctx){
  try{for(const n of await reg.getNotifications())n.close();}catch(_){}
  void server;
 }
+const premiumPushSupportMarked=new Set();
 async function premiumPushEnable(ctx,allowed,seq){
  const active=()=>ctx.active()&&seq===premiumPushSequence&&!premiumPushLeaving;
  if(!active())return;
@@ -5614,6 +5615,9 @@ async function premiumPushEnable(ctx,allowed,seq){
   try{belongs=await a.owns(sub.endpoint);}catch(e){if(!old?.owner||old.owner===ctx.owner)throw e;}
   if(!active())return;
   if(belongs&&premiumPushKeyMatches(sub,key)){
+   await a.save(sub);
+   if(!active())return;
+   premiumPushSupportMarked.add(ctx.owner+'|'+sub.endpoint);
    if(!writeLocal(PREMIUM_PUSH_BINDING,{owner:ctx.owner}))throw Error('Не удалось сохранить привязку устройства.');
    return premiumPushNotice(ctx,'Пуши включены на этом устройстве.');
   }
@@ -5661,7 +5665,15 @@ function handlePremiumPush(m){
     if(!sub){premiumPushNotice(ctx,'Чтобы подключить пуши, выключите и снова включите любой переключатель.',prefs);return;}
     const a=await premiumPushAdapter(ctx),owns=premiumPushKeyMatches(sub,await a.key())&&await a.owns(sub.endpoint);
     if(seq!==premiumPushSequence||!ctx.active())return;
-    if(owns)writeLocal(PREMIUM_PUSH_BINDING,{owner:ctx.owner});
+    if(owns){
+     writeLocal(PREMIUM_PUSH_BINDING,{owner:ctx.owner});
+     const mark=ctx.owner+'|'+sub.endpoint;
+     void premiumPushSerialize(async()=>{
+      if(premiumPushSupportMarked.has(mark)||seq!==premiumPushSequence||!ctx.active()||premiumPushLeaving||Notification.permission!=='granted')return;
+      await a.save(sub);
+      if(seq===premiumPushSequence&&ctx.active())premiumPushSupportMarked.add(mark);
+     }).catch(()=>{});
+    }
     premiumPushNotice(ctx,owns?'Пуши включены на этом устройстве.':'Чтобы подключить пуши к этому аккаунту, выключите и снова включите переключатель.',prefs);
    }catch(_){if(seq===premiumPushSequence)premiumPushNotice(ctx,'Не удалось проверить подписку устройства.',prefs);}
   })();
