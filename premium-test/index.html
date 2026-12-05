@@ -5470,7 +5470,8 @@ async function premiumMasterReminderLead(m){
 }
 
 const PREMIUM_PUSH_SCOPE='/Nailora/premium-test/';
-const PREMIUM_PUSH_SCRIPT=PREMIUM_PUSH_SCOPE+'premium-push-sw.js';
+const PREMIUM_PUSH_SCRIPT='/Nailora/premium-test/premium-push-sw.js?icon=rose-1';
+let premiumPushWorkerUpdate=null;
 const PREMIUM_PUSH_GLOBAL_KEY='BHj8FdR4RHezyFagbPZTP-t3xIWV1_DzuZP1_mWlcoxVgrJlLShfTQ6kH3M3d7vVnNnTYK1KOcfEMQvQLWVsg0Y';
 const PREMIUM_PUSH_BINDING='beautyPremiumPushBindingV1',PREMIUM_PUSH_RU_PREFS='beautyPremiumRuNoticePrefsV1';
 let premiumPushSequence=0,premiumPushLeaving=false,premiumPushQueue=Promise.resolve();
@@ -5515,13 +5516,24 @@ function premiumPushKeyMatches(sub,key){
 async function premiumGetPushRegistration(create){
  const scope=new URL(PREMIUM_PUSH_SCOPE,location.origin).href,workerUrl=new URL(PREMIUM_PUSH_SCRIPT,location.origin).href;
  let reg=(await navigator.serviceWorker.getRegistrations()).find(r=>r.scope===scope);
- if(!reg&&create)reg=await navigator.serviceWorker.register(workerUrl,{scope,updateViaCache:'none'});
+ const match=w=>w?.scriptURL===workerUrl;
+ const oldUrl=new URL(workerUrl);oldUrl.search='';
+ const existing=reg?[reg.installing,reg.waiting,reg.active]:[];
+ if(reg&&!existing.some(match)&&existing.some(w=>w?.scriptURL)&&!existing.some(w=>w?.scriptURL===oldUrl.href))
+   throw Error('Не удалось подтвердить отдельный обработчик Premium.');
+ if((!reg&&create)||(reg&&!existing.some(match))){
+  if(!premiumPushWorkerUpdate){
+   const pending=navigator.serviceWorker.register(workerUrl,{scope,updateViaCache:'none'});
+   premiumPushWorkerUpdate=pending;
+   void pending.then(()=>{if(premiumPushWorkerUpdate===pending)premiumPushWorkerUpdate=null;},()=>{if(premiumPushWorkerUpdate===pending)premiumPushWorkerUpdate=null;});
+  }
+  reg=await premiumPushWorkerUpdate;
+ }
  if(!reg)return null;
  if(reg.scope!==scope)throw Error('Не удалось подтвердить отдельный обработчик Premium.');
- const match=w=>w?.scriptURL===workerUrl;
- if(reg.active&&match(reg.active)&&(!create||reg.active.state==='activated'))return reg;
+ if(reg.active&&match(reg.active)&&reg.active.state==='activated')return reg;
  const worker=[reg.installing,reg.waiting,reg.active].find(match);
- if(!worker||!create)return null;
+ if(!worker)return null;
  if(worker.state!=='activated'){
   await new Promise((resolve,reject)=>{
     const done=()=>{clearTimeout(timer);worker.removeEventListener('statechange',changed);};
@@ -5533,6 +5545,7 @@ async function premiumGetPushRegistration(create){
  if(!match(reg.active))throw Error('Проверьте обработчик уведомлений Premium.');
  return reg;
 }
+if(premiumPushSupported())void premiumGetPushRegistration(false).catch(()=>{});
 async function premiumPushAdapter(ctx){
  if(!ctx.active())throw Error('Сеанс истёк.');
  if(ctx.region==='ru'){
