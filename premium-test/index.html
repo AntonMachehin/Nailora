@@ -2799,7 +2799,10 @@ async function restoreAuth(){
          const remote=cloudProfileFromRow(a.role,row,globalUser);
          a.profile={...owner,...remote,language:owner.language||remote.language};
          storeAuth();
-       }catch(e){console.warn('Global profile refresh:',e.code||e.name||'unavailable');}
+       }catch(e){
+         console.warn('Global profile refresh:',e.code||e.name||'unavailable');
+         if(a.role==='client')a.profile={...owner,avatar:'',avatarUrl:''};
+       }
       profile={...a.profile,email:a.email,region:'global'};
     }
     authSession=s;accountKey=a.role+':'+a.email;if(palettes.has(a.profile.palette))palette=a.profile.palette;openScreen(a.role);return true;
@@ -4492,7 +4495,11 @@ function openScreen(screen){
    }}
  if(document.activeElement===frame)frame.blur();
  window.scrollTo(0,0);
- frame.srcdoc=new TextDecoder().decode(Uint8Array.from(atob(documents[screen]),c=>c.charCodeAt(0)));
+ let screenHtml=new TextDecoder().decode(Uint8Array.from(atob(documents[screen]),c=>c.charCodeAt(0)));
+ if(screen==='client'&&authSession?.region==='global'){
+   screenHtml=screenHtml.replace(/(<img class="avatar" src=")data:image\/webp;base64,[A-Za-z0-9+/=]+(?=")/, (_,prefix)=>prefix+"data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2080%2080%22%3E%3Crect%20width%3D%2280%22%20height%3D%2280%22%20fill%3D%22%23e9dcd4%22%2F%3E%3Ccircle%20cx%3D%2240%22%20cy%3D%2229%22%20r%3D%2212%22%20fill%3D%22none%22%20stroke%3D%22%23a48174%22%20stroke-width%3D%222.5%22%2F%3E%3Cpath%20d%3D%22M18%2065v-5a22%2022%200%200%201%2044%200v5%22%20fill%3D%22none%22%20stroke%3D%22%23a48174%22%20stroke-width%3D%222.5%22%2F%3E%3C%2Fsvg%3E");
+ }
+ frame.srcdoc=screenHtml;
 }
 // PREMIUM_GLOBAL_DELETE_ACCOUNT_V1
 let globalDeleteAccountBusy=false;
