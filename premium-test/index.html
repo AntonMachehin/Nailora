@@ -607,12 +607,23 @@ function premiumGlobalDirectoryCards(){
  const ids=new Set(globalDirectoryRows.map(r=>r.id));
  return [...globalDirectoryRows,...(premiumGlobalFavoriteState()?.rows||[]).filter(r=>!ids.has(r.id))];
 }
+// PREMIUM_GLOBAL_PUBLIC_AVATAR_V1
+function premiumGlobalPublicAvatar(master){
+  if(!premiumDirectoryId(master?.id)||
+     master.is_active!==true||
+     !master.avatar_url)return '';
+
+  return SUPABASE_URL.replace(/\/$/,'')+
+    '/functions/v1/public-master-avatar?id='+
+    encodeURIComponent(master.id);
+}
+
 function premiumGlobalListedCards(data){
  if(!Array.isArray(data))throw new Error('Некорректный каталог.');
  return data.filter(m=>m&&premiumDirectoryId(m.id)&&m.name&&m.country&&routeCountry(m.country)==='global'&&m.is_active===true).map(m=>{
   const specialty=String(m.specialty||''),direction=/маникюр|педикюр|nail/i.test(specialty)?'nails':/бров|ресниц|brow|lash/i.test(specialty)?'brows':/волос|парикмах|hair/i.test(specialty)?'hair':'other';
   return {id:m.id,cloudId:m.id,profileId:m.id,masterId:m.id,name:String(m.name),country:String(m.country),city:String(m.city||''),
-   area:String(m.area||''),address:String(m.address||''),specialty,direction,region:'global',avatar:m.avatar_url||'',avatarUrl:m.avatar_url||'',publicPhoneConsent:false,phone:'',reviews:[]};
+   area:String(m.area||''),address:String(m.address||''),specialty,direction,region:'global',avatar:premiumGlobalPublicAvatar(m),avatarUrl:premiumGlobalPublicAvatar(m),publicPhoneConsent:false,phone:'',reviews:[]};
  });
 }
 function premiumGlobalDirectoryContext(){
@@ -2660,18 +2671,80 @@ async function loadRuPrivateAvatar(value){
 }
 
 
+
+// PREMIUM_GLOBAL_PRIVATE_AVATAR_V1
+async function loadGlobalPrivateAvatar(value){
+  const session=authSession;
+  const owner=accountKey;
+  const generation=ruPrivateAvatarGeneration;
+
+  const active=()=>session?.region==='global'&&
+    authSession===session&&accountKey===owner&&
+    session.until>Date.now()&&
+    generation===ruPrivateAvatarGeneration;
+
+  if(!active()||!value)return '';
+
+  try{
+    const url=new URL(value);
+    const base=new URL(SUPABASE_URL);
+
+    if(url.origin!==base.origin||
+       url.protocol!=='https:'||
+       url.username||url.password||
+       url.search||url.hash)return '';
+
+    const match=/^\/storage\/v1\/object\/public\/nailora-avatars\/([0-9a-f-]{36}\/(?:client|master)\/(?:avatar|avatar-[0-9a-f-]{36})\.jpg)$/i.exec(url.pathname);
+
+    if(!match)return '';
+
+    const cloud=await getGlobalCloud();
+
+    if(!active())return '';
+
+    const result=await cloud.storage
+      .from('nailora-avatars')
+      .download(match[1]);
+
+    if(!active()||result.error)return '';
+
+    const blob=result.data;
+
+    if(!blob||!blob.size||
+       blob.size>5242880||
+       blob.type!=='image/jpeg')return '';
+
+    const src=await new Promise((resolve,reject)=>{
+      const reader=new FileReader();
+      reader.onload=()=>resolve(reader.result);
+      reader.onerror=()=>reject(new Error('Avatar read failed'));
+      reader.readAsDataURL(blob);
+    });
+
+    if(!active())return '';
+
+    return typeof src==='string'&&
+      /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(src)
+      ? src : '';
+  }catch(_){
+    return '';
+  }
+}
+
 // PREMIUM_RU_OWN_AVATAR_V1
 async function ruProfileForDisplay(source){
   const copy={...source};
 
-  if(authSession?.region!=='ru'||
+  if(!['ru','global'].includes(authSession?.region)||
      !['client','master'].includes(current))
     return copy;
 
   const value=source?.avatar||source?.avatarUrl||'';
 
   const src=value
-    ? await loadRuPrivateAvatar(value)
+    ? await (authSession.region==='ru'
+        ? loadRuPrivateAvatar(value)
+        : loadGlobalPrivateAvatar(value))
     : '';
 
   copy.avatar=src;
@@ -3555,8 +3628,29 @@ async function globalMasterSnapshot(connection,active=globalMasterGuard()){
       notes:String(c.notes||''),
       trust:c.trust_status==='trusted'?'trusted':c.trust_status==='restricted'?'restricted':'normal',
       version:c.version, archived:c.archived===true,
+      profileAvatar:'',
       avatar:typeof c.avatar==='string'&&c.avatar.length<=200000&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(c.avatar)?c.avatar:''
     })).filter(c=>c.serverId&&c.name);
+    const linkedAvatars=new Map(
+      masterClientsResult.data
+        .filter(c=>c.archived!==true&&c.client_id&&c.profile_avatar_url)
+        .map(c=>[String(c.id),c.profile_avatar_url])
+    );
+
+    for(let i=0;i<manualClients.length;i+=4){
+      if(!active())throw new Error('Session changed');
+
+      await Promise.all(manualClients.slice(i,i+4).map(async c=>{
+        const url=linkedAvatars.get(c.serverId);
+        if(url&&!c.archived){
+          const src=await loadGlobalPrivateAvatar(url);
+          if(active())c.profileAvatar=src;
+        }
+      }));
+    }
+
+    if(!active())throw new Error('Session changed');
+
     manualClientsReady=true;
   }catch(e){
     console.warn('Global master client list unavailable:',e?.code||'unknown');
@@ -6418,7 +6512,7 @@ window.addEventListener('message',async e=>{
      const generation=ruPrivateAvatarGeneration;
      const source=profile;
 
-     if(session?.region!=='ru'||!ok){
+     if(!['ru','global'].includes(session?.region)||!ok){
        send('profile-result',{
          ok,error,kind,request:m.request,profile
        });
